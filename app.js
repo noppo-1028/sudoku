@@ -1,8 +1,8 @@
-import { DIFFICULTIES, errorCells, isComplete, peers } from "./sudoku.js";
+import { DIFFICULTIES, errorCells, isComplete, peers, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
 import { setupPhoto } from "./photo.js";
 
 const STORAGE_KEY = "sudoku-game-v1";
-const GAME_LABELS = { ...DIFFICULTIES, photo: { label: "写真" } };
+const GAME_LABELS = { ...DIFFICULTIES, photo: { label: "写真" }, manual: { label: "手入力" } };
 const $ = selector => document.querySelector(selector);
 const menu = $("#menu");
 const gameScreen = $("#game");
@@ -10,22 +10,31 @@ const board = $("#board");
 const keypad = $("#keypad");
 const notice = $("#notice");
 const status = $("#game-status");
+const undoButton = $("#undo");
 const difficultyButtons = [...document.querySelectorAll(".difficulty")];
+const importButtons = [$("#photo-open"), $("#manual-open")];
 let game = loadGame();
 let worker = null;
 let lastComplete = false;
+let timerStartedAt = null;
+let timerInterval = null;
+let undoHoldTimer = null;
+let undoPointerId = null;
+let suppressUndoClick = false;
 
 function showNotice(message) {
   notice.textContent = message;
   notice.hidden = false;
 }
 
-function validGame(value) {
-  const digits = array => Array.isArray(array) && array.length === 81 &&
+function digits(array) {
+  return Array.isArray(array) && array.length === 81 &&
     array.every(number => Number.isInteger(number) && number >= 0 && number <= 9);
-  return value && Object.hasOwn(GAME_LABELS, value.difficulty) &&
-    digits(value.puzzle) && digits(value.values) &&
-    value.puzzle.every((number, i) => !number || value.values[i] === number) &&
+}
+
+function validPosition(value, puzzle) {
+  return value && digits(value.values) &&
+    puzzle.every((number, i) => !number || value.values[i] === number) &&
     Array.isArray(value.notes) && value.notes.length === 81 &&
     value.notes.every(mask => Number.isInteger(mask) && mask >= 0 && mask <= 0b111111111) &&
     Array.isArray(value.order) && value.order.length === 81 &&
@@ -33,7 +42,20 @@ function validGame(value) {
     Number.isSafeInteger(value.sequence) && value.sequence >= 0 &&
     value.order.every(number => number <= value.sequence) &&
     Number.isInteger(value.active) && value.active >= 0 && value.active < 81 &&
-    (value.mode === "normal" || value.mode === "memo");
+    (value.mode === "normal" || value.mode === "memo") &&
+    Array.isArray(value.history) && value.history.every(entry =>
+      Array.isArray(entry) && entry.length === 4 &&
+      Number.isInteger(entry[0]) && entry[0] >= 0 && entry[0] < 81 && !puzzle[entry[0]] &&
+      Number.isInteger(entry[1]) && entry[1] >= 0 && entry[1] <= 9 &&
+      Number.isInteger(entry[2]) && entry[2] >= 0 && entry[2] <= 0b111111111 &&
+      Number.isSafeInteger(entry[3]) && entry[3] >= 0 && entry[3] <= value.sequence);
+}
+
+function validGame(value) {
+  return value && Object.hasOwn(GAME_LABELS, value.difficulty) &&
+    digits(value.puzzle) && validPosition(value, value.puzzle) &&
+    Number.isFinite(value.elapsedMs) && value.elapsedMs >= 0 && value.elapsedMs <= Number.MAX_SAFE_INTEGER &&
+    (value.checkpoint === null || validPosition(value.checkpoint, value.puzzle));
 }
 
 function loadGame() {
@@ -41,6 +63,11 @@ function loadGame() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (!saved) return null;
     const parsed = JSON.parse(saved);
+    if (parsed && typeof parsed === "object") {
+      if (!Object.hasOwn(parsed, "history")) parsed.history = [];
+      if (!Object.hasOwn(parsed, "elapsedMs")) parsed.elapsedMs = 0;
+      if (!Object.hasOwn(parsed, "checkpoint")) parsed.checkpoint = null;
+    }
     if (!validGame(parsed)) throw new Error("保存データの形式が正しくありません。");
     return parsed;
   } catch (error) {
@@ -52,9 +79,50 @@ function loadGame() {
 function saveGame() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
+    return true;
   } catch (error) {
     showNotice(`途中経過を保存できませんでした。${error.message}`);
+    return false;
   }
+}
+
+function cancelUndoHold() {
+  if (undoHoldTimer !== null) clearTimeout(undoHoldTimer);
+  undoHoldTimer = null;
+}
+
+function updateElapsed() {
+  const now = performance.now();
+  game.elapsedMs += Math.max(0, now - timerStartedAt);
+  timerStartedAt = now;
+  $("#game-time").textContent = formatElapsed(game.elapsedMs);
+}
+
+function stopTimer() {
+  if (timerStartedAt === null) return;
+  updateElapsed();
+  timerStartedAt = null;
+  clearInterval(timerInterval);
+  timerInterval = null;
+  saveGame();
+}
+
+function syncTimer() {
+  const running = game && !gameScreen.hidden && document.visibilityState === "visible" && !isComplete(game);
+  if (!running) {
+    stopTimer();
+  } else if (timerStartedAt === null) {
+    timerStartedAt = performance.now();
+    timerInterval = setInterval(() => {
+      if (gameScreen.hidden || document.visibilityState !== "visible") {
+        stopTimer();
+        return;
+      }
+      updateElapsed();
+      saveGame();
+    }, 1000);
+  }
+  if (game) $("#game-time").textContent = formatElapsed(game.elapsedMs);
 }
 
 function updateMenu() {
@@ -63,9 +131,11 @@ function updateMenu() {
 }
 
 function showMenu() {
+  cancelUndoHold();
   photo.close();
   if ($("#celebration").open) $("#celebration").close();
   gameScreen.hidden = true;
+  syncTimer();
   menu.hidden = false;
   $("#menu-button").hidden = true;
   updateMenu();
@@ -105,7 +175,7 @@ function makeBoard() {
 function render() {
   const errors = errorCells(game);
   const complete = isComplete(game);
-  const selectedValue = game.mode === "normal" ? game.values[game.active] : 0;
+  const selectedValue = game.values[game.active];
   const counts = Array(10).fill(0);
   for (const value of game.values) {
     if (value) counts[value]++;
@@ -113,6 +183,8 @@ function render() {
   $("#difficulty-label").textContent = GAME_LABELS[game.difficulty].label;
   $("#normal").setAttribute("aria-pressed", String(game.mode === "normal"));
   $("#memo").setAttribute("aria-pressed", String(game.mode === "memo"));
+  undoButton.disabled = game.history.length === 0;
+  $("#checkpoint-label").textContent = game.checkpoint ? "復元" : "一時保存";
 
   [...keypad.children].forEach((button, index) => {
     const digit = index + 1;
@@ -157,6 +229,7 @@ function render() {
     }
   });
 
+  syncTimer();
   if (complete) {
     status.textContent = "クリア！おめでとうございます。";
     if (!lastComplete) {
@@ -171,15 +244,7 @@ function render() {
 }
 
 function inputDigit(digit) {
-  if (!game || game.puzzle[game.active]) return;
-  const index = game.active;
-  if (game.mode === "memo") {
-    if (game.values[index]) return;
-    game.notes[index] ^= 1 << (digit - 1);
-  } else {
-    game.values[index] = digit;
-    game.order[index] = ++game.sequence;
-  }
+  if (!game || !enterDigit(game, digit)) return;
   saveGame();
   render();
 }
@@ -189,6 +254,7 @@ function startGame(difficulty) {
   if (game && !confirm("保存されているゲームを終了し、新しいゲームを始めますか？")) return;
   notice.hidden = true;
   difficultyButtons.forEach(button => { button.disabled = true; });
+  importButtons.forEach(button => { button.disabled = true; });
   $("#resume").disabled = true;
   $(".section-label").firstChild.textContent = "問題を作成しています… ";
   try {
@@ -199,16 +265,7 @@ function startGame(difficulty) {
         showNotice(`問題を作成できませんでした。${data.error}`);
         return;
       }
-      game = {
-        difficulty,
-        puzzle: data.result.puzzle,
-        values: [...data.result.puzzle],
-        notes: Array(81).fill(0),
-        order: Array(81).fill(0),
-        sequence: 0,
-        active: data.result.puzzle.indexOf(0),
-        mode: "normal",
-      };
+      game = createGame(difficulty, data.result.puzzle);
       saveGame();
       finishGeneration();
       showGame();
@@ -228,22 +285,14 @@ function finishGeneration() {
   if (worker) worker.terminate();
   worker = null;
   difficultyButtons.forEach(button => { button.disabled = false; });
+  importButtons.forEach(button => { button.disabled = false; });
   $("#resume").disabled = false;
   $(".section-label").firstChild.textContent = "新しいゲーム ";
 }
 
-const photo = setupPhoto(puzzle => {
+const photo = setupPhoto((puzzle, source) => {
   if (game && !confirm("保存されているゲームを終了し、この問題を始めますか？")) return false;
-  game = {
-    difficulty: "photo",
-    puzzle,
-    values: [...puzzle],
-    notes: Array(81).fill(0),
-    order: Array(81).fill(0),
-    sequence: 0,
-    active: Math.max(0, puzzle.indexOf(0)),
-    mode: "normal",
-  };
+  game = createGame(source, puzzle);
   notice.hidden = true;
   saveGame();
   showGame();
@@ -256,7 +305,12 @@ difficultyButtons.forEach(button => button.addEventListener("click", () => start
 $("#photo-open").addEventListener("click", () => {
   menu.hidden = true;
   $("#menu-button").hidden = false;
-  photo.open();
+  photo.open("photo");
+});
+$("#manual-open").addEventListener("click", () => {
+  menu.hidden = true;
+  $("#menu-button").hidden = false;
+  photo.open("manual");
 });
 $("#resume").addEventListener("click", showGame);
 $("#menu-button").addEventListener("click", showMenu);
@@ -264,18 +318,83 @@ $("#celebration-menu").addEventListener("click", showMenu);
 $("#celebration-close").addEventListener("click", () => $("#celebration").close());
 $("#normal").addEventListener("click", () => { game.mode = "normal"; saveGame(); render(); });
 $("#memo").addEventListener("click", () => { game.mode = "memo"; saveGame(); render(); });
-$("#delete").addEventListener("click", () => {
-  if (game.puzzle[game.active]) return;
-  if (game.mode === "memo") game.notes[game.active] = 0;
-  else {
-    game.values[game.active] = 0;
-    game.order[game.active] = 0;
+undoButton.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || !event.isPrimary) return;
+  cancelUndoHold();
+  suppressUndoClick = false;
+  undoPointerId = event.pointerId;
+  undoButton.setPointerCapture(event.pointerId);
+  undoHoldTimer = setTimeout(() => {
+    undoHoldTimer = null;
+    suppressUndoClick = true;
+    if (gameScreen.hidden || document.visibilityState !== "visible" || !game.history.length) return;
+    if (confirm("履歴の最初まで戻しますか？一時保存は残ります。")) {
+      undoAll(game);
+      saveGame();
+      render();
+    }
+  }, 3000);
+});
+undoButton.addEventListener("pointermove", event => {
+  if (event.pointerId !== undoPointerId || undoHoldTimer === null) return;
+  const rect = undoButton.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+    cancelUndoHold();
+    suppressUndoClick = true;
   }
+});
+undoButton.addEventListener("pointerup", event => {
+  if (event.pointerId !== undoPointerId) return;
+  cancelUndoHold();
+  undoPointerId = null;
+});
+undoButton.addEventListener("pointercancel", event => {
+  if (event.pointerId !== undoPointerId) return;
+  cancelUndoHold();
+  undoPointerId = null;
+  suppressUndoClick = true;
+});
+undoButton.addEventListener("lostpointercapture", cancelUndoHold);
+undoButton.addEventListener("contextmenu", event => event.preventDefault());
+undoButton.addEventListener("click", event => {
+  if (event.detail !== 0 && suppressUndoClick) {
+    suppressUndoClick = false;
+    return;
+  }
+  if (gameScreen.hidden) return;
+  if (!undoMove(game)) return;
   saveGame();
   render();
 });
+$("#checkpoint").addEventListener("click", () => {
+  if (!game.checkpoint) {
+    game.checkpoint = capturePosition(game);
+    if (!saveGame()) game.checkpoint = null;
+  } else {
+    const current = capturePosition(game);
+    const saved = game.checkpoint;
+    applyPosition(game, saved);
+    game.checkpoint = null;
+    if (!saveGame()) {
+      applyPosition(game, current);
+      game.checkpoint = saved;
+    }
+  }
+  render();
+});
+$("#delete").addEventListener("click", () => {
+  if (!clearCell(game)) return;
+  saveGame();
+  render();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") cancelUndoHold();
+  syncTimer();
+});
+window.addEventListener("pagehide", () => { cancelUndoHold(); stopTimer(); });
+window.addEventListener("pageshow", () => syncTimer());
 document.addEventListener("keydown", event => {
-  if (gameScreen.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (gameScreen.hidden || $("#celebration").open || event.altKey || event.ctrlKey || event.metaKey) return;
   if (/^[1-9]$/.test(event.key)) {
     event.preventDefault();
     inputDigit(Number(event.key));

@@ -35,13 +35,16 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .photo-open strong { font-size: 14px; }
 .photo-open small { margin-top: 5px; color: #718b95; font-size: 11px; }
 .photo-open > span:last-child { color: #c49369; font-size: 20px; }
+.photo-open:disabled { opacity: .5; cursor: not-allowed; }
 .resume-button { margin-bottom: 27px; background: #253f57; color: white; font-weight: 700; }
 .menu-footnote { margin: 28px 0 0; color: #97a4aa; font-size: 11px; line-height: 1.8; text-align: center; }
 .game { padding-top: 23px; }
 .game-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 15px; }
 .game-heading .eyebrow { margin-bottom: 5px; }
 .game-heading h1 { margin: 0; font-size: 20px; }
+.game-meta { display: grid; justify-items: end; gap: 5px; }
 .game-hint { padding-bottom: 3px; color: #8899a2; font-size: 10px; }
+.game-time { color: #647d8b; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .board { display: grid; grid-template-columns: repeat(9, 1fr); overflow: hidden; width: 100%; aspect-ratio: 1; border: 2px solid #526779; border-radius: 4px; background: white; }
 .cell { display: grid; place-items: center; position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-right: 1px solid #dce3e6; border-bottom: 1px solid #dce3e6; background: #fff; color: #397196; font-size: clamp(19px, 5.3vw, 29px); font-weight: 500; }
 .cell:nth-child(3n) { border-right: 2px solid #8799a6; }
@@ -61,16 +64,21 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .keypad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
 .keypad button { min-width: 0; height: clamp(44px, 12vw, 58px); padding: 0; border: 0; border-radius: 9px; background: #fff; color: #315d79; font-size: clamp(20px, 5.5vw, 27px); font-weight: 600; box-shadow: 0 2px 8px #253c4a0b; }
 .keypad button.digit-complete { background: #e2e5e5; color: #747e82; box-shadow: none; }
-.commands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.commands { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 16px; }
 .commands button { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; border: 1px solid #dce4e4; border-radius: 11px; background: transparent; color: #647d8b; font-size: 13px; font-weight: 700; }
 .commands button span { font-size: 20px; }
 .commands button[aria-pressed="true"] { border-color: #9fbac8; background: #e6f0f2; color: #315e76; }
+.commands button:disabled { opacity: .4; cursor: not-allowed; }
+.commands #undo { -webkit-touch-callout: none; user-select: none; }
+.commands #checkpoint { grid-column: 1 / -1; background: #fff; }
+.command-help { margin: 10px 0 0; color: #8899a2; font-size: 10px; text-align: center; }
 .notice { position: fixed; right: 16px; bottom: 16px; left: 16px; z-index: 3; max-width: 480px; margin: auto; padding: 14px; border-radius: 10px; background: #873e3e; color: white; font-size: 13px; }
 .photo { padding-top: 25px; }
 .photo h1 { margin: 0; font-size: 24px; }
 .photo h2 { margin: 20px 0 7px; font-size: 16px; }
 .photo-intro, .photo-help { color: #71838e; font-size: 12px; line-height: 1.7; }
 .photo-choices, .photo-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.photo-actions.manual { grid-template-columns: 1fr; }
 .photo-choice, .secondary-button { display: block; padding: 12px; border: 1px solid #bacbd0; border-radius: 10px; background: #fff; color: #315e76; text-align: center; font-size: 12px; font-weight: 700; cursor: pointer; }
 .photo-choice:focus-within { outline: 3px solid #d38b47; outline-offset: 3px; }
 .photo-choice input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
@@ -82,9 +90,14 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .photo-frame polygon { fill: #4285a522; stroke: #2a83a8; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .photo-frame circle { fill: #fff; stroke: #2a83a8; stroke-width: 3; vector-effect: non-scaling-stroke; cursor: grab; }
 .photo-frame circle:focus-visible { outline: none; stroke: #d38b47; }
-.photo-reference { margin-bottom: 12px; color: #315e76; font-size: 12px; font-weight: 700; }
-.photo-reference summary { padding: 10px 0; cursor: pointer; }
-.photo-reference canvas { display: block; width: 100%; height: auto; margin-bottom: 10px; }
+.photo-preview { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 12px; padding: 6px; border: 1px solid #bacbd0; border-radius: 10px; background: #fff; color: #315e76; font-size: 12px; font-weight: 700; text-align: left; }
+.photo-preview canvas { display: block; max-width: 120px; max-height: 72px; width: auto; height: auto; }
+.photo-preview small { color: #718b95; font-size: 11px; }
+.photo-dialog { width: min(90vw, 560px); max-height: 90dvh; padding: 16px; border: 0; border-radius: 14px; color: #172d46; text-align: center; }
+.photo-dialog::backdrop { background: #12283bc9; }
+.photo-dialog h2 { margin: 0 0 12px; font-size: 16px; }
+.photo-dialog canvas { display: block; max-width: 100%; max-height: 65dvh; width: auto; height: auto; margin: 0 auto 12px; }
+.photo-dialog .secondary-button { width: 100%; }
 .primary-button { width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 11px; background: #284f68; color: white; font-weight: 700; }
 .primary-button:disabled, .secondary-button:disabled { opacity: .5; cursor: not-allowed; }
 .photo-keypad { margin: 14px 0; }
@@ -111,4 +124,5 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 @media (max-width: 360px) {
   .app { padding-right: 12px; padding-left: 12px; }
   .game-hint { font-size: 9px; }
+  .commands button { gap: 4px; font-size: 12px; }
 }

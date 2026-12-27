@@ -8,14 +8,18 @@ export function setupPhoto(onStart) {
   const section = $("#photo");
   const canvas = $("#photo-canvas");
   const reference = $("#photo-reference");
+  const thumbnail = $("#photo-thumbnail");
+  const preview = $("#photo-preview");
+  const dialog = $("#photo-dialog");
   const overlay = $("#crop-overlay");
   const crop = $("#photo-crop");
   const edit = $("#photo-edit");
   const board = $("#photo-board");
   const status = $("#photo-status");
   const inputs = [$("#photo-camera"), $("#photo-file")];
-  const controls = [$("#photo-recognize"), $("#photo-recrop"), $("#photo-start"), $("#photo-delete")];
+  const controls = [$("#photo-recognize"), $("#photo-recrop"), $("#photo-start"), $("#photo-delete"), preview];
   let token = 0;
+  let source = "photo";
   let cv = null;
   let corners = [];
   let values = Array(81).fill(0);
@@ -112,6 +116,10 @@ export function setupPhoto(onStart) {
       reference.width = Math.round(canvas.width * scale);
       reference.height = Math.round(canvas.height * scale);
       reference.getContext("2d").drawImage(canvas, 0, 0, reference.width, reference.height);
+      const thumbnailScale = Math.min(1, 160 / reference.width, 72 / reference.height);
+      thumbnail.width = Math.max(1, Math.round(reference.width * thumbnailScale));
+      thumbnail.height = Math.max(1, Math.round(reference.height * thumbnailScale));
+      thumbnail.getContext("2d").drawImage(reference, 0, 0, thumbnail.width, thumbnail.height);
       corners = detectCorners(cv, canvas);
       if (corners) {
         showStatus("検出した枠を確認し、必要なら四隅を調整してください。");
@@ -189,6 +197,8 @@ export function setupPhoto(onStart) {
     }
   });
   $("#photo-delete").addEventListener("click", () => { values[active] = 0; renderEdit(); });
+  preview.addEventListener("click", () => dialog.showModal());
+  $("#photo-dialog-close").addEventListener("click", () => dialog.close());
   $("#photo-recrop").addEventListener("click", () => {
     edit.hidden = true;
     crop.hidden = false;
@@ -214,10 +224,12 @@ export function setupPhoto(onStart) {
       });
       check(id);
       if (count === 0) {
-        showStatus("数字が重複しているか、解がありません。写真と見比べて修正してください。");
+        showStatus(source === "photo"
+          ? "数字が重複しているか、解がありません。写真と見比べて修正してください。"
+          : "数字が重複しているか、解がありません。入力した数字を修正してください。");
       } else if (count > 1 && !confirm("この問題には複数の解があります。そのまま始めますか？")) {
         showStatus("数字を確認・修正してください。");
-      } else if (!onStart(puzzle)) {
+      } else if (!onStart(puzzle, source)) {
         showStatus("ゲームの開始を取り消しました。");
       }
     } catch (error) {
@@ -228,9 +240,34 @@ export function setupPhoto(onStart) {
   });
 
   return {
-    open() {
+    open(mode) {
+      source = mode;
+      const manual = source === "manual";
       section.hidden = false;
-      showStatus("初回は認識データのダウンロードが必要です。");
+      $("#photo-title").textContent = manual ? "問題を手入力" : "写真から読み込み";
+      $("#photo-intro").textContent = manual
+        ? "空白の盤面に、問題の数字を入力してください。"
+        : "盤面全体が写るように撮影してください。写真は端末内だけで処理します。";
+      $("#photo-choices").hidden = manual;
+      $("#photo-edit-title").textContent = manual ? "問題の数字を入力" : "読み取り結果を確認";
+      $("#photo-edit-help").textContent = manual
+        ? "マスを選んで数字を入力してください。重複した数字は赤く表示されます。"
+        : "写真と見比べて、間違いや抜けを修正してください。マスを選んで数字を入力できます。";
+      board.setAttribute("aria-label", manual ? "手入力する問題の編集" : "読み取った問題の編集");
+      $("#photo-keypad").setAttribute("aria-label", manual ? "問題の数字を入力" : "読み取った数字を修正");
+      [...$("#photo-keypad").children].forEach((button, index) => {
+        button.setAttribute("aria-label", manual ? `${index + 1}を入力` : `${index + 1}に修正`);
+      });
+      preview.hidden = manual;
+      $("#photo-recrop").hidden = manual;
+      $("#photo-actions").classList.toggle("manual", manual);
+      edit.hidden = !manual;
+      if (manual) {
+        values = Array(81).fill(0);
+        active = 0;
+        renderEdit();
+      }
+      showStatus(manual ? "入力した数字は、ゲーム開始後に固定されます。" : "初回は認識データのダウンロードが必要です。");
     },
     close() {
       token++;
@@ -240,7 +277,8 @@ export function setupPhoto(onStart) {
       edit.hidden = true;
       canvas.width = canvas.height = 0;
       reference.width = reference.height = 0;
-      $(".photo-reference").open = false;
+      thumbnail.width = thumbnail.height = 0;
+      if (dialog.open) dialog.close();
       overlay.replaceChildren();
       values = Array(81).fill(0);
       corners = [];

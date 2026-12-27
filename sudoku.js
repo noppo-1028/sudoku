@@ -146,3 +146,91 @@ export function errorCells(game) {
 export function isComplete(game) {
   return game.values.every(Boolean) && errorCells(game).size === 0;
 }
+
+export function createGame(difficulty, puzzle) {
+  return {
+    difficulty,
+    puzzle: [...puzzle],
+    values: [...puzzle],
+    notes: Array(81).fill(0),
+    order: Array(81).fill(0),
+    sequence: 0,
+    active: Math.max(0, puzzle.indexOf(0)),
+    mode: "normal",
+    history: [],
+    elapsedMs: 0,
+    checkpoint: null,
+  };
+}
+
+function recordCell(game, index) {
+  game.history.push([index, game.values[index], game.notes[index], game.order[index]]);
+}
+
+export function enterDigit(game, digit) {
+  const index = game.active;
+  if (game.puzzle[index] || (game.mode === "memo" && game.values[index])) return false;
+  recordCell(game, index);
+  if (game.mode === "memo") {
+    game.notes[index] ^= 1 << (digit - 1);
+  } else {
+    game.values[index] = digit;
+    game.order[index] = ++game.sequence;
+  }
+  return true;
+}
+
+export function clearCell(game) {
+  const index = game.active;
+  if (game.puzzle[index] || (game.mode === "memo" ? !game.notes[index] : !game.values[index])) return false;
+  recordCell(game, index);
+  if (game.mode === "memo") {
+    game.notes[index] = 0;
+  } else {
+    game.values[index] = 0;
+    game.order[index] = 0;
+  }
+  return true;
+}
+
+export function undoMove(game) {
+  const previous = game.history.pop();
+  if (!previous) return false;
+  const [index, value, notes, order] = previous;
+  game.values[index] = value;
+  game.notes[index] = notes;
+  game.order[index] = order;
+  game.active = index;
+  return true;
+}
+
+export function undoAll(game) {
+  if (!game.history.length) return false;
+  while (undoMove(game)) {}
+  return true;
+}
+
+export function capturePosition(game) {
+  return {
+    values: [...game.values],
+    notes: [...game.notes],
+    order: [...game.order],
+    sequence: game.sequence,
+    active: game.active,
+    mode: game.mode,
+    history: game.history.map(entry => [...entry]),
+  };
+}
+
+export function applyPosition(game, position) {
+  Object.assign(game, capturePosition(position));
+}
+
+export function formatElapsed(elapsedMs) {
+  const seconds = Math.floor(elapsedMs / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const remainder = seconds % 60;
+  const twoDigits = value => String(value).padStart(2, "0");
+  return hours ? `${twoDigits(hours)}:${twoDigits(minutes)}:${twoDigits(remainder)}` : `${twoDigits(minutes)}:${twoDigits(remainder)}`;
+}

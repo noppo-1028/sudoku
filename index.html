@@ -31,14 +31,15 @@
         <button class="difficulty" data-difficulty="hard" type="button"><span><strong>上級</strong><small>腰を据えてチャレンジ</small></span><span aria-hidden="true">→</span></button>
       </div>
       <button id="photo-open" class="photo-open" type="button"><span>▣</span><span><strong>写真から問題を読み込み</strong><small>撮影した数独を読み取って遊ぶ</small></span><span aria-hidden="true">→</span></button>
+      <button id="manual-open" class="photo-open" type="button"><span>✎</span><span><strong>問題を手入力</strong><small>空白の盤面に数字を入力して遊ぶ</small></span><span aria-hidden="true">→</span></button>
       <p class="menu-footnote">1から9の数字を、各行・各列・各3×3マスに<br>ひとつずつ入れましょう。</p>
     </section>
 
     <section id="photo" class="photo" aria-labelledby="photo-title" hidden>
       <p class="eyebrow">IMPORT A PUZZLE</p>
       <h1 id="photo-title">写真から読み込み</h1>
-      <p class="photo-intro">盤面全体が写るように撮影してください。写真は端末内だけで処理します。</p>
-      <div class="photo-choices">
+      <p id="photo-intro" class="photo-intro">盤面全体が写るように撮影してください。写真は端末内だけで処理します。</p>
+      <div id="photo-choices" class="photo-choices">
         <label class="photo-choice">カメラで撮影<input id="photo-camera" type="file" accept="image/*" capture="environment"></label>
         <label class="photo-choice">写真を選ぶ<input id="photo-file" type="file" accept="image/*"></label>
       </div>
@@ -53,12 +54,14 @@
         <button id="photo-recognize" class="primary-button" type="button">この範囲を読み取る</button>
       </div>
       <div id="photo-edit" hidden>
-        <h2>読み取り結果を確認</h2>
-        <p class="photo-help">写真と見比べて、間違いや抜けを修正してください。マスを選んで数字を入力できます。</p>
-        <details class="photo-reference"><summary>撮影した写真を見る</summary><canvas id="photo-reference"></canvas></details>
+        <h2 id="photo-edit-title">読み取り結果を確認</h2>
+        <p id="photo-edit-help" class="photo-help">写真と見比べて、間違いや抜けを修正してください。マスを選んで数字を入力できます。</p>
+        <button id="photo-preview" class="photo-preview" type="button" aria-label="撮影した写真を拡大">
+          <canvas id="photo-thumbnail" aria-hidden="true"></canvas><span>撮影した写真<br><small>タップして拡大</small></span>
+        </button>
         <div id="photo-board" class="board" role="group" aria-label="読み取った問題の編集"></div>
         <div id="photo-keypad" class="keypad photo-keypad" aria-label="読み取った数字を修正"></div>
-        <div class="photo-actions">
+        <div id="photo-actions" class="photo-actions">
           <button id="photo-delete" class="secondary-button" type="button">選択した数字を削除</button>
           <button id="photo-recrop" class="secondary-button" type="button">範囲を調整し直す</button>
         </div>
@@ -69,19 +72,27 @@
     <section id="game" class="game" aria-label="数独のゲーム画面" hidden>
       <div class="game-heading">
         <div><p class="eyebrow">YOUR PUZZLE</p><h1><span id="difficulty-label"></span>の数独</h1></div>
-        <span class="game-hint">マスを選んで数字を入力</span>
+        <div class="game-meta"><span class="game-hint">マスを選んで数字を入力</span><span class="game-time">経過時間 <time id="game-time">00:00</time></span></div>
       </div>
       <div id="board" class="board" role="group" aria-label="数独の盤面"></div>
       <p id="game-status" class="game-status" role="status" aria-live="polite"></p>
       <div id="keypad" class="keypad" aria-label="数字入力"></div>
       <div class="commands" aria-label="操作">
+        <button id="undo" type="button" aria-description="3秒長押しすると履歴の最初まで戻せます" disabled><span aria-hidden="true">↶</span>戻る</button>
         <button id="delete" type="button"><span aria-hidden="true">⌫</span>削除</button>
         <button id="normal" type="button" aria-pressed="true"><span aria-hidden="true">✎</span>通常</button>
         <button id="memo" type="button" aria-pressed="false"><span aria-hidden="true">▦</span>メモ</button>
+        <button id="checkpoint" type="button"><span aria-hidden="true">◇</span><strong id="checkpoint-label">一時保存</strong></button>
       </div>
+      <p class="command-help">「戻る」を3秒長押しすると、履歴の最初まで戻せます。</p>
     </section>
     <p id="notice" class="notice" role="alert" hidden></p>
   </main>
+  <dialog id="photo-dialog" class="photo-dialog" aria-labelledby="photo-dialog-title">
+    <h2 id="photo-dialog-title">撮影した写真</h2>
+    <canvas id="photo-reference" role="img" aria-label="読み取り元の写真"></canvas>
+    <button id="photo-dialog-close" class="secondary-button" type="button">閉じる</button>
+  </dialog>
   <dialog id="celebration" class="celebration" aria-labelledby="celebration-title">
     <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="celebration-card">

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countSolutions, DIFFICULTIES, errorCells, generatePuzzle, isComplete } from "./sudoku.js";
+import { countSolutions, DIFFICULTIES, errorCells, generatePuzzle, isComplete, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
 
 test("各難易度の問題は一意に解け、空欄数が目安に近い", () => {
   for (const [difficulty, settings] of Object.entries(DIFFICULTIES)) {
@@ -58,4 +58,138 @@ test("完成判定は全マスが正しく埋まった場合だけ成立する",
   assert.equal(isComplete(game), false);
   game.values[0] = game.values[1];
   assert.equal(isComplete(game), false);
+});
+
+test("数字とメモの入力・削除を順に取り消し、モードは維持する", () => {
+  const puzzle = Array(81).fill(0);
+  puzzle[0] = 9;
+  const game = createGame("easy", puzzle);
+  game.active = 0;
+  assert.equal(enterDigit(game, 1), false);
+  assert.equal(clearCell(game), false);
+  assert.equal(game.history.length, 0);
+
+  game.active = 1;
+  game.mode = "memo";
+  enterDigit(game, 2);
+  enterDigit(game, 5);
+  game.mode = "normal";
+  enterDigit(game, 3);
+  game.mode = "memo";
+  assert.equal(enterDigit(game, 6), false);
+  clearCell(game);
+  assert.equal(game.notes[1], 0);
+  game.active = 2;
+  assert.equal(undoMove(game), true);
+  assert.equal(game.active, 1);
+  assert.equal(game.mode, "memo");
+  assert.equal(game.notes[1], 0b10010);
+  assert.equal(game.values[1], 3);
+  undoMove(game);
+  assert.equal(game.values[1], 0);
+  assert.equal(game.notes[1], 0b10010);
+  undoMove(game);
+  assert.equal(game.notes[1], 0b10);
+  undoMove(game);
+  assert.equal(game.notes[1], 0);
+  assert.equal(undoMove(game), false);
+  assert.equal(clearCell(game), false);
+  game.mode = "normal";
+  enterDigit(game, 7);
+  clearCell(game);
+  assert.equal(game.values[1], 0);
+  undoMove(game);
+  assert.equal(game.values[1], 7);
+  undoMove(game);
+  assert.equal(game.values[1], 0);
+});
+
+test("取り消しでは入力順を復元し、重複エラー表示を元に戻す", () => {
+  const game = createGame("easy", Array(81).fill(0));
+  enterDigit(game, 4);
+  game.active = 1;
+  enterDigit(game, 4);
+  assert.deepEqual([...errorCells(game)], [1]);
+  game.active = 0;
+  enterDigit(game, 4);
+  assert.deepEqual([...errorCells(game)], [0]);
+  undoMove(game);
+  assert.deepEqual([...errorCells(game)], [1]);
+  undoMove(game);
+  assert.deepEqual([...errorCells(game)], []);
+});
+
+test("履歴をまとめて取り消しても一時保存と現在のモードは残る", () => {
+  const puzzle = Array(81).fill(0);
+  puzzle[0] = 9;
+  const game = createGame("easy", puzzle);
+  enterDigit(game, 4);
+  game.checkpoint = capturePosition(game);
+  game.active = 2;
+  game.mode = "memo";
+  enterDigit(game, 5);
+  assert.equal(undoAll(game), true);
+  assert.deepEqual(game.values, puzzle);
+  assert.ok(game.notes.every(note => note === 0));
+  assert.equal(game.history.length, 0);
+  assert.equal(game.active, 1);
+  assert.equal(game.mode, "memo");
+  assert.equal(game.checkpoint.values[1], 4);
+  assert.equal(undoAll(game), false);
+});
+
+test("一時保存は盤面と履歴の独立したコピーで、経過時間を戻さず復元できる", () => {
+  const game = createGame("easy", Array(81).fill(0));
+  game.mode = "memo";
+  enterDigit(game, 2);
+  game.active = 1;
+  game.mode = "normal";
+  enterDigit(game, 5);
+  game.active = 0;
+  game.mode = "memo";
+  const saved = capturePosition(game);
+  const expected = structuredClone(saved);
+
+  undoMove(game);
+  game.active = 2;
+  enterDigit(game, 8);
+  game.elapsedMs = 42_000;
+  assert.deepEqual(saved, expected);
+
+  applyPosition(game, saved);
+  assert.deepEqual(capturePosition(game), expected);
+  assert.equal(game.elapsedMs, 42_000);
+  undoMove(game);
+  assert.deepEqual(saved, expected);
+});
+
+test("経過時間を分・秒と時間・分・秒で表示する", () => {
+  assert.equal(formatElapsed(0), "00:00");
+  assert.equal(formatElapsed(3_599_999), "59:59");
+  assert.equal(formatElapsed(3_600_000), "01:00:00");
+  assert.equal(formatElapsed(360_000_000), "100:00:00");
+});
+
+test("写真から取り込んだ新しいゲームも入力を最初の盤面まで戻せる", () => {
+  const puzzle = Array(81).fill(0);
+  puzzle[0] = 5;
+  const game = createGame("photo", puzzle);
+  enterDigit(game, 3);
+  assert.equal(undoMove(game), true);
+  assert.deepEqual(game.values, puzzle);
+  assert.equal(game.history.length, 0);
+  assert.equal(game.elapsedMs, 0);
+});
+
+test("手入力した問題の数字は固定され、空欄は入力・取り消しできる", () => {
+  const puzzle = Array(81).fill(0);
+  puzzle[0] = 5;
+  const game = createGame("manual", puzzle);
+  game.active = 0;
+  assert.equal(enterDigit(game, 3), false);
+  assert.equal(clearCell(game), false);
+  game.active = 1;
+  assert.equal(enterDigit(game, 3), true);
+  assert.equal(undoMove(game), true);
+  assert.deepEqual(game.values, puzzle);
 });
