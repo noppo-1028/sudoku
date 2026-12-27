@@ -43,7 +43,13 @@
         <label class="photo-choice">カメラで撮影<input id="photo-camera" type="file" accept="image/*" capture="environment"></label>
         <label class="photo-choice">写真を選ぶ<input id="photo-file" type="file" accept="image/*"></label>
       </div>
-      <p id="photo-status" class="photo-status" role="status" aria-live="polite"></p>
+      <div id="photo-status-area" class="photo-status-area">
+        <div class="photo-status-line">
+          <span id="photo-spinner" class="photo-spinner" aria-hidden="true" hidden></span>
+          <p id="photo-status" class="photo-status" role="status" aria-live="polite"></p>
+        </div>
+        <progress id="photo-progress" max="1" aria-label="数字の読み取り進捗" hidden></progress>
+      </div>
       <div id="photo-crop" hidden>
         <h2>盤面の四隅を合わせる</h2>
         <p class="photo-help">丸をドラッグして、9×9の外枠の四隅に合わせてください。</p>

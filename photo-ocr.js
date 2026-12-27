@@ -219,13 +219,15 @@ export async function recognizeDigits(cv, canvas, corners, progress, checkCancel
     await worker.setParameters({ tessedit_char_whitelist: "123456789", tessedit_pageseg_mode: "13" });
     const result = Array(81).fill(0);
     let done = 0;
+    progress(`数字を読み取り中（${done}/${total}）…`, done, total);
     for (let i = 0; i < images.length; i++) {
       if (!images[i]) continue;
       checkCancelled();
-      progress(`数字を読み取り中（${++done}/${total}）…`);
       const { data } = await worker.recognize(images[i]);
+      checkCancelled();
       const digit = data.text.trim();
       if (/^[1-9]$/.test(digit)) result[i] = Number(digit);
+      progress(`数字を読み取り中（${++done}/${total}）…`, done, total);
     }
     checkCancelled();
     return result;

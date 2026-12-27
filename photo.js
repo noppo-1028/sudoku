@@ -16,6 +16,9 @@ export function setupPhoto(onStart) {
   const edit = $("#photo-edit");
   const board = $("#photo-board");
   const status = $("#photo-status");
+  const statusArea = $("#photo-status-area");
+  const spinner = $("#photo-spinner");
+  const progressBar = $("#photo-progress");
   const inputs = [$("#photo-camera"), $("#photo-file")];
   const controls = [$("#photo-recognize"), $("#photo-recrop"), $("#photo-start"), $("#photo-delete"), preview];
   let token = 0;
@@ -30,17 +33,29 @@ export function setupPhoto(onStart) {
     status.textContent = message;
   }
 
+  function showProgress(message, completed, total) {
+    showStatus(message);
+    progressBar.hidden = !(Number.isInteger(total) && total > 0);
+    if (!progressBar.hidden) {
+      progressBar.max = total;
+      progressBar.value = completed;
+    }
+  }
+
   function check(id) {
     if (id !== token) throw new DOMException("処理を中止しました。", "AbortError");
   }
 
-  function busy(value) {
+  function busy(value, photoProcessing = false) {
     inputs.forEach(input => {
       input.disabled = value;
       input.parentElement.classList.toggle("disabled", value);
     });
     controls.forEach(button => { button.disabled = value; });
     [...board.children, ...$("#photo-keypad").children].forEach(button => { button.disabled = value; });
+    statusArea.classList.toggle("processing", value && photoProcessing);
+    spinner.hidden = !(value && photoProcessing);
+    progressBar.hidden = true;
   }
 
   function drawOverlay() {
@@ -99,10 +114,11 @@ export function setupPhoto(onStart) {
   async function chooseFile(file) {
     if (!file) return;
     const id = ++token;
-    busy(true);
+    busy(true, true);
     crop.hidden = true;
     edit.hidden = true;
     showStatus("画像を読み込んでいます…");
+    let failed = false;
     try {
       const temporary = document.createElement("canvas");
       await drawPhoto(file, temporary);
@@ -120,6 +136,9 @@ export function setupPhoto(onStart) {
       thumbnail.width = Math.max(1, Math.round(reference.width * thumbnailScale));
       thumbnail.height = Math.max(1, Math.round(reference.height * thumbnailScale));
       thumbnail.getContext("2d").drawImage(reference, 0, 0, thumbnail.width, thumbnail.height);
+      showStatus("盤面の位置を確認しています…");
+      await new Promise(resolve => setTimeout(resolve, 0));
+      check(id);
       corners = detectCorners(cv, canvas);
       if (corners) {
         showStatus("検出した枠を確認し、必要なら四隅を調整してください。");
@@ -135,9 +154,15 @@ export function setupPhoto(onStart) {
       drawOverlay();
       crop.hidden = false;
     } catch (error) {
-      if (id === token) showStatus(`写真を読み込めませんでした。${error.message}`);
+      if (id === token) {
+        showStatus(`写真を読み込めませんでした。${error.message}`);
+        failed = true;
+      }
     } finally {
-      if (id === token) busy(false);
+      if (id === token) {
+        busy(false);
+        if (failed) status.scrollIntoView({ block: "nearest" });
+      }
     }
   }
 
@@ -181,9 +206,13 @@ export function setupPhoto(onStart) {
       return;
     }
     const id = token;
-    busy(true);
+    busy(true, true);
+    showStatus("写真から数字を探しています…");
+    let failed = false;
     try {
-      values = await recognizeDigits(cv, canvas, corners, message => { if (id === token) showStatus(message); }, () => check(id));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      check(id);
+      values = await recognizeDigits(cv, canvas, corners, (...args) => { if (id === token) showProgress(...args); }, () => check(id));
       check(id);
       active = 0;
       renderEdit();
@@ -191,9 +220,15 @@ export function setupPhoto(onStart) {
       edit.hidden = false;
       showStatus("認識結果は必ず写真と見比べて修正してください。");
     } catch (error) {
-      if (id === token) showStatus(`数字を読み取れませんでした。${error.message}`);
+      if (id === token) {
+        showStatus(`数字を読み取れませんでした。${error.message}`);
+        failed = true;
+      }
     } finally {
-      if (id === token) busy(false);
+      if (id === token) {
+        busy(false);
+        if (failed) status.scrollIntoView({ block: "nearest" });
+      }
     }
   });
   $("#photo-delete").addEventListener("click", () => { values[active] = 0; renderEdit(); });
