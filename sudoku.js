@@ -167,11 +167,11 @@ function recordCell(game, index) {
   game.history.push([index, game.values[index], game.notes[index], game.order[index]]);
 }
 
-export function enterDigit(game, digit) {
+export function enterDigit(game, digit, forceValue = false) {
   const index = game.active;
-  if (game.puzzle[index] || (game.mode === "memo" && game.values[index])) return false;
+  if (game.puzzle[index] || (game.mode === "memo" && game.values[index] && !forceValue)) return false;
   recordCell(game, index);
-  if (game.mode === "memo") {
+  if (game.mode === "memo" && !forceValue) {
     game.notes[index] ^= 1 << (digit - 1);
   } else {
     game.values[index] = digit;
@@ -182,9 +182,11 @@ export function enterDigit(game, digit) {
 
 export function clearCell(game) {
   const index = game.active;
-  if (game.puzzle[index] || (game.mode === "memo" ? !game.notes[index] : !game.values[index])) return false;
+  const hasValue = Boolean(game.values[index]);
+  const hasNotes = Boolean(game.notes[index]);
+  if (game.puzzle[index] || (game.mode === "memo" ? !hasValue && !hasNotes : !hasValue)) return false;
   recordCell(game, index);
-  if (game.mode === "memo") {
+  if (game.mode === "memo" && !hasValue) {
     game.notes[index] = 0;
   } else {
     game.values[index] = 0;

@@ -21,6 +21,11 @@ let timerInterval = null;
 let undoHoldTimer = null;
 let undoPointerId = null;
 let suppressUndoClick = false;
+let keypadHoldTimer = null;
+let keypadPointerId = null;
+let keypadHoldCell = null;
+let suppressKeypadClick = false;
+let completionDate = null;
 
 function showNotice(message) {
   notice.textContent = message;
@@ -91,6 +96,13 @@ function cancelUndoHold() {
   undoHoldTimer = null;
 }
 
+function cancelKeypadHold() {
+  if (keypadHoldTimer !== null) clearTimeout(keypadHoldTimer);
+  keypadHoldTimer = null;
+  keypadPointerId = null;
+  keypadHoldCell = null;
+}
+
 function updateElapsed() {
   const now = performance.now();
   game.elapsedMs += Math.max(0, now - timerStartedAt);
@@ -132,6 +144,7 @@ function updateMenu() {
 
 function showMenu() {
   cancelUndoHold();
+  cancelKeypadHold();
   photo.close();
   if ($("#celebration").open) $("#celebration").close();
   gameScreen.hidden = true;
@@ -167,7 +180,52 @@ function makeBoard() {
     button.type = "button";
     button.textContent = digit;
     button.setAttribute("aria-label", `${digit}を入力`);
-    button.addEventListener("click", () => inputDigit(digit));
+    button.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      suppressKeypadClick = false;
+      if (!game || game.mode !== "memo") return;
+      cancelKeypadHold();
+      keypadPointerId = event.pointerId;
+      keypadHoldCell = game.active;
+      button.setPointerCapture(event.pointerId);
+      keypadHoldTimer = setTimeout(() => {
+        keypadHoldTimer = null;
+        suppressKeypadClick = true;
+        if (gameScreen.hidden || document.visibilityState !== "visible" ||
+            !game || game.mode !== "memo" || game.active !== keypadHoldCell) return;
+        inputDigit(digit, true);
+      }, 600);
+    });
+    button.addEventListener("pointermove", event => {
+      if (event.pointerId !== keypadPointerId || keypadHoldTimer === null) return;
+      const rect = button.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) {
+        cancelKeypadHold();
+        suppressKeypadClick = true;
+      }
+    });
+    button.addEventListener("pointerup", event => {
+      if (event.pointerId === keypadPointerId) cancelKeypadHold();
+    });
+    button.addEventListener("pointercancel", event => {
+      if (event.pointerId !== keypadPointerId) return;
+      cancelKeypadHold();
+      suppressKeypadClick = true;
+    });
+    button.addEventListener("lostpointercapture", event => {
+      if (event.pointerId !== keypadPointerId) return;
+      cancelKeypadHold();
+      suppressKeypadClick = true;
+    });
+    button.addEventListener("contextmenu", event => event.preventDefault());
+    button.addEventListener("click", event => {
+      if (event.detail !== 0 && suppressKeypadClick) {
+        suppressKeypadClick = false;
+        return;
+      }
+      inputDigit(digit);
+    });
     keypad.append(button);
   }
 }
@@ -190,7 +248,8 @@ function render() {
     const digit = index + 1;
     const complete = counts[digit] >= 9;
     button.classList.toggle("digit-complete", complete);
-    button.setAttribute("aria-label", `${digit}を入力${complete ? "、盤面に9個以上" : ""}`);
+    const memoHint = game.mode === "memo" ? "。短押しでメモ、長押しで数字入力" : "";
+    button.setAttribute("aria-label", `${digit}を入力${complete ? "、盤面に9個以上" : ""}${memoHint}`);
   });
 
   [...board.children].forEach((cell, index) => {
@@ -233,20 +292,103 @@ function render() {
   if (complete) {
     status.textContent = "クリア！おめでとうございます。";
     if (!lastComplete) {
+      completionDate = new Date();
+      $("#celebration-save-status").textContent = "";
       status.setAttribute("role", "alert");
       $("#celebration").showModal();
     }
   } else {
+    completionDate = null;
     status.setAttribute("role", "status");
-    status.textContent = errors.size ? "赤い数字が重複しています" : game.mode === "memo" ? "メモモード" : "";
+    status.textContent = errors.size ? "赤い数字が重複しています" : game.mode === "memo" ? "メモモード（長押しで数字入力）" : "";
   }
   lastComplete = complete;
 }
 
-function inputDigit(digit) {
-  if (!game || !enterDigit(game, digit)) return;
+function inputDigit(digit, forceValue = false) {
+  if (!game || !enterDigit(game, digit, forceValue)) return;
   saveGame();
   render();
+}
+
+function drawResultGrid(context, values, givens, x, y, size) {
+  const cellSize = size / 9;
+  context.fillStyle = "#fff";
+  context.fillRect(x, y, size, size);
+  for (let line = 0; line <= 9; line++) {
+    context.lineWidth = line % 3 === 0 ? 4 : 1;
+    context.strokeStyle = line % 3 === 0 ? "#526779" : "#cfd9de";
+    context.beginPath();
+    context.moveTo(x + line * cellSize, y);
+    context.lineTo(x + line * cellSize, y + size);
+    context.moveTo(x, y + line * cellSize);
+    context.lineTo(x + size, y + line * cellSize);
+    context.stroke();
+  }
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.font = `500 ${Math.round(cellSize * 0.54)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  for (let index = 0; index < 81; index++) {
+    if (!values[index]) continue;
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+    context.fillStyle = givens[index] ? "#243b4f" : "#397196";
+    context.fillText(String(values[index]), x + (column + 0.5) * cellSize, y + (row + 0.5) * cellSize);
+  }
+}
+
+function downloadResultImage() {
+  if (!game || !completionDate || !isComplete(game)) {
+    throw new Error("クリア結果を確認できません。");
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 1400;
+  canvas.height = 980;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("画像を作成できませんでした。");
+
+  context.fillStyle = "#f5f4ef";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#172d46";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.font = "700 46px -apple-system, BlinkMacSystemFont, sans-serif";
+  context.fillText("数独日和 クリア記録", 700, 76);
+  context.fillStyle = "#526779";
+  context.font = "24px -apple-system, BlinkMacSystemFont, sans-serif";
+  context.fillText(`クリア日時：${completionDate.toLocaleString("ja-JP")}`, 700, 146);
+  context.fillText(`クリア時間：${formatElapsed(game.elapsedMs)}`, 700, 194);
+
+  const gridSize = 540;
+  const gridY = 320;
+  context.fillStyle = "#294d64";
+  context.font = "700 28px -apple-system, BlinkMacSystemFont, sans-serif";
+  context.fillText("初期問題", 350, 270);
+  context.fillText("完成した盤面", 1050, 270);
+  drawResultGrid(context, game.puzzle, game.puzzle, 80, gridY, gridSize);
+  drawResultGrid(context, game.values, game.puzzle, 780, gridY, gridSize);
+
+  context.font = "20px -apple-system, BlinkMacSystemFont, sans-serif";
+  context.fillStyle = "#243b4f";
+  context.textAlign = "left";
+  context.fillText("■ 初期からある数字", 390, 920);
+  context.fillStyle = "#397196";
+  context.fillText("■ 解答した数字", 700, 920);
+
+  const imageUrl = canvas.toDataURL("image/png");
+  if (!imageUrl.startsWith("data:image/png")) throw new Error("PNG画像への変換に失敗しました。");
+  const link = document.createElement("a");
+  const date = completionDate;
+  const twoDigits = value => String(value).padStart(2, "0");
+  link.href = imageUrl;
+  link.download = `数独クリア記録-${date.getFullYear()}${twoDigits(date.getMonth() + 1)}${twoDigits(date.getDate())}-${twoDigits(date.getHours())}${twoDigits(date.getMinutes())}.png`;
+  link.hidden = true;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+  }
 }
 
 function startGame(difficulty) {
@@ -316,6 +458,20 @@ $("#resume").addEventListener("click", showGame);
 $("#menu-button").addEventListener("click", showMenu);
 $("#celebration-menu").addEventListener("click", showMenu);
 $("#celebration-close").addEventListener("click", () => $("#celebration").close());
+$("#celebration-save").addEventListener("click", event => {
+  const button = event.currentTarget;
+  const saveStatus = $("#celebration-save-status");
+  button.disabled = true;
+  saveStatus.textContent = "結果画像を作成しています…";
+  try {
+    downloadResultImage();
+    saveStatus.textContent = "PNGのダウンロードを開始しました。";
+  } catch (error) {
+    saveStatus.textContent = `結果を保存できませんでした。${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
 $("#normal").addEventListener("click", () => { game.mode = "normal"; saveGame(); render(); });
 $("#memo").addEventListener("click", () => { game.mode = "memo"; saveGame(); render(); });
 undoButton.addEventListener("pointerdown", event => {
@@ -388,10 +544,13 @@ $("#delete").addEventListener("click", () => {
   render();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") cancelUndoHold();
+  if (document.visibilityState !== "visible") {
+    cancelUndoHold();
+    cancelKeypadHold();
+  }
   syncTimer();
 });
-window.addEventListener("pagehide", () => { cancelUndoHold(); stopTimer(); });
+window.addEventListener("pagehide", () => { cancelUndoHold(); cancelKeypadHold(); stopTimer(); });
 window.addEventListener("pageshow", () => syncTimer());
 document.addEventListener("keydown", event => {
   if (gameScreen.hidden || $("#celebration").open || event.altKey || event.ctrlKey || event.metaKey) return;

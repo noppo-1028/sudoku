@@ -62,7 +62,7 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .notes span { display: grid; place-items: center; }
 .game-status { min-height: 20px; margin: 9px 0 5px; color: #bd654e; font-size: 12px; text-align: center; }
 .keypad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
-.keypad button { min-width: 0; height: clamp(44px, 12vw, 58px); padding: 0; border: 0; border-radius: 9px; background: #fff; color: #315d79; font-size: clamp(20px, 5.5vw, 27px); font-weight: 600; box-shadow: 0 2px 8px #253c4a0b; }
+.keypad button { min-width: 0; height: clamp(44px, 12vw, 58px); padding: 0; border: 0; border-radius: 9px; background: #fff; color: #315d79; font-size: clamp(20px, 5.5vw, 27px); font-weight: 600; box-shadow: 0 2px 8px #253c4a0b; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .keypad button.digit-complete { background: #e2e5e5; color: #747e82; box-shadow: none; }
 .commands { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 16px; }
 .commands button { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; border: 1px solid #dce4e4; border-radius: 11px; background: transparent; color: #647d8b; font-size: 13px; font-weight: 700; }
@@ -123,6 +123,7 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .celebration h2 { margin: 0; color: #294d64; font-size: 38px; }
 .celebration-card > p:not(.eyebrow) { color: #627985; font-size: 14px; line-height: 1.8; }
 .celebration-card .secondary-button { width: 100%; margin-top: 9px; }
+.celebration-card > p.celebration-save-status { min-height: 1.5em; margin: 8px 0 0; color: #627985; font-size: 12px; line-height: 1.5; }
 .confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .confetti i { position: absolute; top: -20px; left: calc(var(--i) * 6%); width: 9px; height: 15px; background: #e5aa54; animation: confetti-fall 2.8s linear infinite; animation-delay: calc(var(--i) * -.23s); }
 .confetti i:nth-child(4n + 1) { background: #70aabc; }

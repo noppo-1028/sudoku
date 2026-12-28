@@ -78,7 +78,8 @@ test("数字とメモの入力・削除を順に取り消し、モードは維�
   game.mode = "memo";
   assert.equal(enterDigit(game, 6), false);
   clearCell(game);
-  assert.equal(game.notes[1], 0);
+  assert.equal(game.values[1], 0);
+  assert.equal(game.notes[1], 0b10010);
   game.active = 2;
   assert.equal(undoMove(game), true);
   assert.equal(game.active, 1);
@@ -102,6 +103,41 @@ test("数字とメモの入力・削除を順に取り消し、モードは維�
   assert.equal(game.values[1], 7);
   undoMove(game);
   assert.equal(game.values[1], 0);
+});
+
+test("メモモードでは長押し数字を上書き・削除でき、取り消しで値とメモを復元する", () => {
+  const game = createGame("easy", Array(81).fill(0));
+  game.mode = "memo";
+  enterDigit(game, 2);
+  assert.equal(enterDigit(game, 7, true), true);
+  assert.equal(enterDigit(game, 5, true), true);
+  assert.equal(game.mode, "memo");
+  assert.equal(game.values[0], 5);
+  assert.equal(game.notes[0], 0b10);
+  assert.equal(undoMove(game), true);
+  assert.equal(game.values[0], 7);
+  assert.equal(undoMove(game), true);
+  assert.equal(game.values[0], 0);
+  assert.equal(game.notes[0], 0b10);
+  assert.equal(enterDigit(game, 7, true), true);
+  assert.equal(clearCell(game), true);
+  assert.equal(game.values[0], 0);
+  assert.equal(game.notes[0], 0b10);
+  assert.equal(undoMove(game), true);
+  assert.equal(game.values[0], 7);
+  assert.equal(game.notes[0], 0b10);
+  assert.equal(clearCell(game), true);
+  assert.equal(game.values[0], 0);
+  assert.equal(game.notes[0], 0b10);
+  game.active = 1;
+  assert.equal(enterDigit(game, 4, true), true);
+  assert.equal(clearCell(game), true);
+  assert.equal(game.values[1], 0);
+  assert.equal(game.order[1], 0);
+  assert.equal(undoMove(game), true);
+  assert.equal(game.values[1], 4);
+  assert.equal(game.mode, "memo");
+  assert.equal(game.notes[0], 0b10);
 });
 
 test("取り消しでは入力順を復元し、重複エラー表示を元に戻す", () => {
