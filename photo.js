@@ -19,7 +19,8 @@ export function setupPhoto(onStart) {
   const statusArea = $("#photo-status-area");
   const spinner = $("#photo-spinner");
   const progressBar = $("#photo-progress");
-  const inputs = [$("#photo-camera"), $("#photo-file")];
+  const cameraInput = $("#photo-camera");
+  const inputs = [cameraInput, $("#photo-file")];
   const controls = [$("#photo-recognize"), $("#photo-recrop"), $("#photo-start"), $("#photo-delete"), preview];
   let token = 0;
   let source = "photo";
@@ -117,7 +118,8 @@ export function setupPhoto(onStart) {
     busy(true, true);
     crop.hidden = true;
     edit.hidden = true;
-    showStatus("画像を読み込んでいます…");
+    statusArea.classList.remove("camera-launching");
+    showStatus("写真を受け取りました。画像を読み込んでいます…");
     let failed = false;
     try {
       const temporary = document.createElement("canvas");
@@ -132,9 +134,8 @@ export function setupPhoto(onStart) {
       reference.width = Math.round(canvas.width * scale);
       reference.height = Math.round(canvas.height * scale);
       reference.getContext("2d").drawImage(canvas, 0, 0, reference.width, reference.height);
-      const thumbnailScale = Math.min(1, 160 / reference.width, 72 / reference.height);
-      thumbnail.width = Math.max(1, Math.round(reference.width * thumbnailScale));
-      thumbnail.height = Math.max(1, Math.round(reference.height * thumbnailScale));
+      thumbnail.width = reference.width;
+      thumbnail.height = reference.height;
       thumbnail.getContext("2d").drawImage(reference, 0, 0, thumbnail.width, thumbnail.height);
       showStatus("盤面の位置を確認しています…");
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -195,9 +196,18 @@ export function setupPhoto(onStart) {
     button.addEventListener("click", () => { values[active] = digit; renderEdit(); });
     $("#photo-keypad").append(button);
   }
+  cameraInput.addEventListener("click", () => {
+    statusArea.classList.add("camera-launching");
+    showStatus("カメラを起動します。撮影後、「写真を使用」などで確定してください。");
+  });
+  cameraInput.addEventListener("cancel", () => {
+    statusArea.classList.remove("camera-launching");
+    showStatus("撮影をキャンセルしました。");
+  });
   inputs.forEach(input => input.addEventListener("change", () => {
     const file = input.files[0];
     input.value = "";
+    statusArea.classList.remove("camera-launching");
     chooseFile(file);
   }));
   $("#photo-recognize").addEventListener("click", async () => {
@@ -294,6 +304,7 @@ export function setupPhoto(onStart) {
         button.setAttribute("aria-label", manual ? `${index + 1}を入力` : `${index + 1}に修正`);
       });
       preview.hidden = manual;
+      edit.classList.toggle("manual", manual);
       $("#photo-recrop").hidden = manual;
       $("#photo-actions").classList.toggle("manual", manual);
       edit.hidden = !manual;
@@ -313,6 +324,7 @@ export function setupPhoto(onStart) {
       canvas.width = canvas.height = 0;
       reference.width = reference.height = 0;
       thumbnail.width = thumbnail.height = 0;
+      statusArea.classList.remove("camera-launching");
       if (dialog.open) dialog.close();
       overlay.replaceChildren();
       values = Array(81).fill(0);

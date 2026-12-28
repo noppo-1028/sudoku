@@ -62,14 +62,18 @@
       <div id="photo-edit" hidden>
         <h2 id="photo-edit-title">読み取り結果を確認</h2>
         <p id="photo-edit-help" class="photo-help">写真と見比べて、間違いや抜けを修正してください。マスを選んで数字を入力できます。</p>
-        <button id="photo-preview" class="photo-preview" type="button" aria-label="撮影した写真を拡大">
-          <canvas id="photo-thumbnail" aria-hidden="true"></canvas><span>撮影した写真<br><small>タップして拡大</small></span>
-        </button>
-        <div id="photo-board" class="board" role="group" aria-label="読み取った問題の編集"></div>
-        <div id="photo-keypad" class="keypad photo-keypad" aria-label="読み取った数字を修正"></div>
-        <div id="photo-actions" class="photo-actions">
-          <button id="photo-delete" class="secondary-button" type="button">選択した数字を削除</button>
-          <button id="photo-recrop" class="secondary-button" type="button">範囲を調整し直す</button>
+        <div class="photo-confirm-layout">
+          <button id="photo-preview" class="photo-preview" type="button" aria-label="撮影した写真を拡大">
+            <canvas id="photo-thumbnail" aria-hidden="true"></canvas><span>撮影した写真<br><small>タップして拡大</small></span>
+          </button>
+          <div class="photo-entry">
+            <div id="photo-board" class="board" role="group" aria-label="読み取った問題の編集"></div>
+            <div id="photo-keypad" class="keypad photo-keypad" aria-label="読み取った数字を修正"></div>
+            <div id="photo-actions" class="photo-actions">
+              <button id="photo-delete" class="secondary-button" type="button">選択した数字を削除</button>
+              <button id="photo-recrop" class="secondary-button" type="button">範囲を調整し直す</button>
+            </div>
+          </div>
         </div>
         <button id="photo-start" class="primary-button" type="button">確認してゲームを始める</button>
       </div>
