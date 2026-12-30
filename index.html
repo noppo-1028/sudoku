@@ -29,9 +29,28 @@
         <button class="difficulty" data-difficulty="easy" type="button"><span><strong>初級</strong><small>気軽にウォーミングアップ</small></span><span aria-hidden="true">→</span></button>
         <button class="difficulty" data-difficulty="medium" type="button"><span><strong>中級</strong><small>少しじっくり考えたいときに</small></span><span aria-hidden="true">→</span></button>
         <button class="difficulty" data-difficulty="hard" type="button"><span><strong>上級</strong><small>腰を据えてチャレンジ</small></span><span aria-hidden="true">→</span></button>
+        <button class="difficulty" data-difficulty="expert" type="button"><span><strong>超上級</strong><small>さらに手強い問題に挑戦</small></span><span aria-hidden="true">→</span></button>
       </div>
       <button id="photo-open" class="photo-open" type="button"><span>▣</span><span><strong>写真から問題を読み込み</strong><small>撮影した数独を読み取って遊ぶ</small></span><span aria-hidden="true">→</span></button>
       <button id="manual-open" class="photo-open" type="button"><span>✎</span><span><strong>問題を手入力</strong><small>空白の盤面に数字を入力して遊ぶ</small></span><span aria-hidden="true">→</span></button>
+      <section class="statistics" aria-labelledby="statistics-title">
+        <h2 id="statistics-title">プレイ記録</h2>
+        <p class="statistics-total">合計クリア <strong id="total-clears">0回</strong> <span>合計プレイ時間 <strong id="total-time">00:00</strong></span></p>
+        <div class="statistics-table-wrap">
+          <table>
+            <thead><tr><th scope="col">モード</th><th scope="col">クリア</th><th scope="col">プレイ時間</th><th scope="col">最小</th><th scope="col">平均</th><th scope="col">最大</th></tr></thead>
+            <tbody>
+              <tr data-stat-mode="easy"><th scope="row">初級</th><td class="stat-count"></td><td class="stat-play-time"></td><td class="stat-min"></td><td class="stat-average"></td><td class="stat-max"></td></tr>
+              <tr data-stat-mode="medium"><th scope="row">中級</th><td class="stat-count"></td><td class="stat-play-time"></td><td class="stat-min"></td><td class="stat-average"></td><td class="stat-max"></td></tr>
+              <tr data-stat-mode="hard"><th scope="row">上級</th><td class="stat-count"></td><td class="stat-play-time"></td><td class="stat-min"></td><td class="stat-average"></td><td class="stat-max"></td></tr>
+              <tr data-stat-mode="expert"><th scope="row">超上級</th><td class="stat-count"></td><td class="stat-play-time"></td><td class="stat-min"></td><td class="stat-average"></td><td class="stat-max"></td></tr>
+              <tr data-stat-mode="photo"><th scope="row">写真</th><td class="stat-count"></td><td class="stat-play-time"></td><td class="stat-min"></td><td class="stat-average"></td><td class="stat-max"></td></tr>
+              <tr data-stat-mode="manual"><th scope="row">手入力</th><td class="stat-count"></td><td class="stat-play-time"></td><td class="stat-min"></td><td class="stat-average"></td><td class="stat-max"></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="statistics-help">回数はクリア数、最小・平均・最大はクリア時間です。プレイ時間には未クリアの時間も含みます。</p>
+      </section>
       <p class="menu-footnote">1から9の数字を、各行・各列・各3×3マスに<br>ひとつずつ入れましょう。</p>
     </section>
 

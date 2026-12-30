@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countSolutions, DIFFICULTIES, errorCells, generatePuzzle, isComplete, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
+import { countSolutions, DIFFICULTIES, createStatistics, validStatistics, recordClear, errorCells, generatePuzzle, isComplete, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
 
 test("各難易度の問題は一意に解け、空欄数が目安に近い", () => {
   for (const [difficulty, settings] of Object.entries(DIFFICULTIES)) {
@@ -204,6 +204,32 @@ test("経過時間を分・秒と時間・分・秒で表示する", () => {
   assert.equal(formatElapsed(3_599_999), "59:59");
   assert.equal(formatElapsed(3_600_000), "01:00:00");
   assert.equal(formatElapsed(360_000_000), "100:00:00");
+});
+
+test("クリア記録はモードごとに集計し、同じゲームの再クリアを数えない", () => {
+  const statistics = createStatistics();
+  const first = createGame("expert", Array(81).fill(0));
+  first.elapsedMs = 120_000;
+  assert.equal(recordClear(statistics, first), true);
+  first.elapsedMs = 300_000;
+  assert.equal(recordClear(statistics, first), false);
+
+  const second = createGame("expert", Array(81).fill(0));
+  second.elapsedMs = 60_000;
+  recordClear(statistics, second);
+  const photo = createGame("photo", Array(81).fill(0));
+  photo.elapsedMs = 180_000;
+  recordClear(statistics, photo);
+  const manual = createGame("manual", Array(81).fill(0));
+  manual.elapsedMs = 0;
+  recordClear(statistics, manual);
+
+  assert.deepEqual(statistics.expert, { count: 2, clearTimeMs: 180_000, minMs: 60_000, maxMs: 120_000, playTimeMs: 0 });
+  assert.equal(statistics.photo.count, 1);
+  assert.equal(statistics.manual.minMs, 0);
+  assert.equal(validStatistics(JSON.parse(JSON.stringify(statistics))), true);
+  statistics.expert.minMs = -1;
+  assert.equal(validStatistics(statistics), false);
 });
 
 test("写真から取り込んだ新しいゲームも入力を最初の盤面まで戻せる", () => {

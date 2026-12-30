@@ -37,6 +37,17 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .photo-open > span:last-child { color: #c49369; font-size: 20px; }
 .photo-open:disabled { opacity: .5; cursor: not-allowed; }
 .resume-button { margin-bottom: 27px; background: #253f57; color: white; font-weight: 700; }
+.statistics { margin-top: 30px; }
+.statistics h2 { margin: 0 0 12px; font-size: 15px; }
+.statistics-total { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 12px; color: #647d8b; font-size: 12px; }
+.statistics-total strong { color: #263d52; font-variant-numeric: tabular-nums; }
+.statistics-table-wrap { overflow-x: auto; border: 1px solid #e6e9e7; border-radius: 12px; background: #fff; }
+.statistics table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.statistics th, .statistics td { padding: 10px 8px; border-bottom: 1px solid #edf1f0; text-align: right; }
+.statistics th:first-child { text-align: left; }
+.statistics thead th { color: #718b95; font-weight: 600; }
+.statistics tbody tr:last-child > * { border-bottom: 0; }
+.statistics-help { color: #718b95; font-size: 10px; line-height: 1.6; }
 .menu-footnote { margin: 28px 0 0; color: #97a4aa; font-size: 11px; line-height: 1.8; text-align: center; }
 .game { padding-top: 23px; }
 .game-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 15px; }

@@ -1,4 +1,4 @@
-const CACHE = "sudoku-pwa-v10";
+const CACHE = "sudoku-pwa-v11";
 const ASSETS = [
   "./",
   "./index.html",

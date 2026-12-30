@@ -1,4 +1,4 @@
-import { DIFFICULTIES, errorCells, isComplete, peers, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
+import { DIFFICULTIES, STAT_MODES, createStatistics, validStatistics, recordClear, errorCells, isComplete, peers, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
 import { setupPhoto } from "./photo.js";
 
 const STORAGE_KEY = "sudoku-game-v1";
@@ -13,6 +13,7 @@ const status = $("#game-status");
 const undoButton = $("#undo");
 const difficultyButtons = [...document.querySelectorAll(".difficulty")];
 const importButtons = [$("#photo-open"), $("#manual-open")];
+let statistics = createStatistics();
 let game = loadGame();
 let worker = null;
 let lastComplete = false;
@@ -60,6 +61,7 @@ function validGame(value) {
   return value && Object.hasOwn(GAME_LABELS, value.difficulty) &&
     digits(value.puzzle) && validPosition(value, value.puzzle) &&
     Number.isFinite(value.elapsedMs) && value.elapsedMs >= 0 && value.elapsedMs <= Number.MAX_SAFE_INTEGER &&
+    typeof value.clearRecorded === "boolean" &&
     (value.checkpoint === null || validPosition(value.checkpoint, value.puzzle));
 }
 
@@ -72,8 +74,14 @@ function loadGame() {
       if (!Object.hasOwn(parsed, "history")) parsed.history = [];
       if (!Object.hasOwn(parsed, "elapsedMs")) parsed.elapsedMs = 0;
       if (!Object.hasOwn(parsed, "checkpoint")) parsed.checkpoint = null;
+      if (!Object.hasOwn(parsed, "clearRecorded")) parsed.clearRecorded = isComplete(parsed);
     }
     if (!validGame(parsed)) throw new Error("保存データの形式が正しくありません。");
+    if (Object.hasOwn(parsed, "statistics")) {
+      if (!validStatistics(parsed.statistics)) throw new Error("統計データの形式が正しくありません。");
+      statistics = parsed.statistics;
+      delete parsed.statistics;
+    }
     return parsed;
   } catch (error) {
     showNotice(`途中経過を読み込めませんでした。${error.message}`);
@@ -83,7 +91,7 @@ function loadGame() {
 
 function saveGame() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...game, statistics }));
     return true;
   } catch (error) {
     showNotice(`途中経過を保存できませんでした。${error.message}`);
@@ -105,7 +113,9 @@ function cancelKeypadHold() {
 
 function updateElapsed() {
   const now = performance.now();
-  game.elapsedMs += Math.max(0, now - timerStartedAt);
+  const elapsed = Math.max(0, now - timerStartedAt);
+  game.elapsedMs += elapsed;
+  statistics[game.difficulty].playTimeMs += elapsed;
   timerStartedAt = now;
   $("#game-time").textContent = formatElapsed(game.elapsedMs);
 }
@@ -140,6 +150,18 @@ function syncTimer() {
 function updateMenu() {
   $("#resume").hidden = !game;
   $("#resume").firstChild.textContent = game ? `続きから（${GAME_LABELS[game.difficulty].label}） ` : "続きから ";
+  const entries = STAT_MODES.map(mode => statistics[mode]);
+  $("#total-clears").textContent = `${entries.reduce((sum, entry) => sum + entry.count, 0)}回`;
+  $("#total-time").textContent = formatElapsed(entries.reduce((sum, entry) => sum + entry.playTimeMs, 0));
+  for (const mode of STAT_MODES) {
+    const entry = statistics[mode];
+    const row = document.querySelector(`[data-stat-mode="${mode}"]`);
+    row.querySelector(".stat-count").textContent = `${entry.count}回`;
+    row.querySelector(".stat-play-time").textContent = formatElapsed(entry.playTimeMs);
+    row.querySelector(".stat-min").textContent = entry.count ? formatElapsed(entry.minMs) : "—";
+    row.querySelector(".stat-average").textContent = entry.count ? formatElapsed(entry.clearTimeMs / entry.count) : "—";
+    row.querySelector(".stat-max").textContent = entry.count ? formatElapsed(entry.maxMs) : "—";
+  }
 }
 
 function showMenu() {
@@ -159,7 +181,7 @@ function showGame() {
   menu.hidden = true;
   gameScreen.hidden = false;
   $("#menu-button").hidden = false;
-  lastComplete = isComplete(game);
+  lastComplete = isComplete(game) && game.clearRecorded;
   render();
 }
 
@@ -292,6 +314,7 @@ function render() {
   if (complete) {
     status.textContent = "クリア！おめでとうございます。";
     if (!lastComplete) {
+      if (recordClear(statistics, game)) saveGame();
       completionDate = new Date();
       $("#celebration-save-status").textContent = "";
       status.setAttribute("role", "alert");

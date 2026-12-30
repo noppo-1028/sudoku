@@ -2,7 +2,41 @@ export const DIFFICULTIES = {
   easy: { label: "初級", blanks: 36 },
   medium: { label: "中級", blanks: 45 },
   hard: { label: "上級", blanks: 52 },
+  expert: { label: "超上級", blanks: 56 },
 };
+
+export const STAT_MODES = [...Object.keys(DIFFICULTIES), "photo", "manual"];
+
+export function createStatistics() {
+  return Object.fromEntries(STAT_MODES.map(mode => [mode, {
+    count: 0, clearTimeMs: 0, minMs: null, maxMs: null, playTimeMs: 0,
+  }]));
+}
+
+export function validStatistics(statistics) {
+  return statistics && typeof statistics === "object" && STAT_MODES.every(mode => {
+    const entry = statistics[mode];
+    return entry && Number.isSafeInteger(entry.count) && entry.count >= 0 &&
+      Number.isFinite(entry.clearTimeMs) && entry.clearTimeMs >= 0 &&
+      Number.isFinite(entry.playTimeMs) && entry.playTimeMs >= 0 &&
+      (entry.count === 0
+        ? entry.minMs === null && entry.maxMs === null && entry.clearTimeMs === 0
+        : Number.isFinite(entry.minMs) && entry.minMs >= 0 &&
+          Number.isFinite(entry.maxMs) && entry.maxMs >= entry.minMs &&
+          entry.clearTimeMs >= entry.minMs && entry.clearTimeMs >= entry.maxMs);
+  });
+}
+
+export function recordClear(statistics, game) {
+  if (game.clearRecorded) return false;
+  const entry = statistics[game.difficulty];
+  entry.count++;
+  entry.clearTimeMs += game.elapsedMs;
+  entry.minMs = entry.minMs === null ? game.elapsedMs : Math.min(entry.minMs, game.elapsedMs);
+  entry.maxMs = entry.maxMs === null ? game.elapsedMs : Math.max(entry.maxMs, game.elapsedMs);
+  game.clearRecorded = true;
+  return true;
+}
 
 const ALL_DIGITS = 0b1111111110;
 
@@ -160,6 +194,7 @@ export function createGame(difficulty, puzzle) {
     history: [],
     elapsedMs: 0,
     checkpoint: null,
+    clearRecorded: false,
   };
 }
 
