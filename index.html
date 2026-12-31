@@ -54,6 +54,7 @@
       <p class="menu-footnote">1から9の数字を、各行・各列・各3×3マスに<br>ひとつずつ入れましょう。</p>
     </section>
 
+    <!-- 写真読み取りと手入力は、同じ盤面編集画面を切り替えて使う。 -->
     <section id="photo" class="photo" aria-labelledby="photo-title" hidden>
       <p class="eyebrow">IMPORT A PUZZLE</p>
       <h1 id="photo-title">写真から読み込み</h1>
@@ -74,6 +75,7 @@
         <p class="photo-help">丸をドラッグして、9×9の外枠の四隅に合わせてください。</p>
         <div class="photo-frame">
           <canvas id="photo-canvas"></canvas>
+          <!-- キャンバス上に重ねた SVG で四隅を操作する。 -->
           <svg id="crop-overlay" aria-label="盤面の四隅を調整"></svg>
         </div>
         <button id="photo-recognize" class="primary-button" type="button">この範囲を読み取る</button>

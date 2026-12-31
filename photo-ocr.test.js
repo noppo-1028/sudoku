@@ -21,6 +21,7 @@ test("大きな数字を検出し、途切れた数字だけを補修して進�
     else globalThis.document = originalDocument;
   });
 
+  // 3マス分の輪郭を模擬し、通常・途切れ・大きな数字の切り出しを検証する。
   class Mat {
     static ones() { return new Mat(); }
     roi(rect) { return { rect, kind: this.kind, copyTo() {}, delete() {} }; }

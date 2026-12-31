@@ -1,4 +1,8 @@
-import { DIFFICULTIES, STAT_MODES, createStatistics, validStatistics, recordClear, errorCells, isComplete, peers, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
+import {
+  DIFFICULTIES, STAT_MODES, createStatistics, validStatistics, recordClear,
+  errorCells, isComplete, peers, createGame, enterDigit, clearCell, undoMove,
+  undoAll, capturePosition, applyPosition, formatElapsed,
+} from "./sudoku.js";
 import { setupPhoto } from "./photo.js";
 
 const STORAGE_KEY = "sudoku-game-v1";
@@ -71,6 +75,7 @@ function loadGame() {
     if (!saved) return null;
     const parsed = JSON.parse(saved);
     if (parsed && typeof parsed === "object") {
+      // 追加前の保存データにも既定値を補い、途中のゲームを引き継ぐ。
       if (!Object.hasOwn(parsed, "history")) parsed.history = [];
       if (!Object.hasOwn(parsed, "elapsedMs")) parsed.elapsedMs = 0;
       if (!Object.hasOwn(parsed, "checkpoint")) parsed.checkpoint = null;
@@ -130,6 +135,7 @@ function stopTimer() {
 }
 
 function syncTimer() {
+  // メニュー表示中・バックグラウンド・クリア後はプレイ時間に含めない。
   const running = game && !gameScreen.hidden && document.visibilityState === "visible" && !isComplete(game);
   if (!running) {
     stopTimer();
@@ -156,18 +162,23 @@ function updateMenu() {
   for (const mode of STAT_MODES) {
     const entry = statistics[mode];
     const row = document.querySelector(`[data-stat-mode="${mode}"]`);
-    row.querySelector(".stat-count").textContent = `${entry.count}回`;
-    row.querySelector(".stat-play-time").textContent = formatElapsed(entry.playTimeMs);
-    row.querySelector(".stat-min").textContent = entry.count ? formatElapsed(entry.minMs) : "—";
-    row.querySelector(".stat-average").textContent = entry.count ? formatElapsed(entry.clearTimeMs / entry.count) : "—";
-    row.querySelector(".stat-max").textContent = entry.count ? formatElapsed(entry.maxMs) : "—";
+    const count = `${entry.count}回`;
+    const playTime = formatElapsed(entry.playTimeMs);
+    const minimum = entry.count ? formatElapsed(entry.minMs) : "—";
+    const average = entry.count ? formatElapsed(entry.clearTimeMs / entry.count) : "—";
+    const maximum = entry.count ? formatElapsed(entry.maxMs) : "—";
+    row.querySelector(".stat-count").textContent = count;
+    row.querySelector(".stat-play-time").textContent = playTime;
+    row.querySelector(".stat-min").textContent = minimum;
+    row.querySelector(".stat-average").textContent = average;
+    row.querySelector(".stat-max").textContent = maximum;
     const buttonStatistics = document.querySelector(`[data-button-stat-mode="${mode}"]`);
     const items = [
-      `クリア ${entry.count}回`,
-      `累積 ${formatElapsed(entry.playTimeMs)}`,
-      `最小 ${entry.count ? formatElapsed(entry.minMs) : "—"}`,
-      `平均 ${entry.count ? formatElapsed(entry.clearTimeMs / entry.count) : "—"}`,
-      `最大 ${entry.count ? formatElapsed(entry.maxMs) : "—"}`,
+      `クリア ${count}`,
+      `累積 ${playTime}`,
+      `最小 ${minimum}`,
+      `平均 ${average}`,
+      `最大 ${maximum}`,
     ];
     buttonStatistics.replaceChildren(...items.map(text => {
       const item = document.createElement("span");
@@ -225,6 +236,7 @@ function makeBoard() {
       button.setPointerCapture(event.pointerId);
       keypadHoldTimer = setTimeout(() => {
         keypadHoldTimer = null;
+        // 長押し後に発生するクリックは抑止し、数字とメモを二重入力しない。
         suppressKeypadClick = true;
         if (gameScreen.hidden || document.visibilityState !== "visible" ||
             !game || game.mode !== "memo" || game.active !== keypadHoldCell) return;
@@ -327,6 +339,7 @@ function render() {
   if (complete) {
     status.textContent = "クリア！おめでとうございます。";
     if (!lastComplete) {
+      // 完成状態への遷移だけで記録・お祝いを行い、再描画では繰り返さない。
       if (recordClear(statistics, game)) saveGame();
       completionDate = new Date();
       $("#celebration-save-status").textContent = "";
@@ -434,13 +447,17 @@ function downloadResultImage(message) {
   }
 }
 
+function setGenerationPending(pending) {
+  difficultyButtons.forEach(button => { button.disabled = pending; });
+  importButtons.forEach(button => { button.disabled = pending; });
+  $("#resume").disabled = pending;
+}
+
 function startGame(difficulty) {
   if (worker) return;
   if (game && !confirm("保存されているゲームを終了し、新しいゲームを始めますか？")) return;
   notice.hidden = true;
-  difficultyButtons.forEach(button => { button.disabled = true; });
-  importButtons.forEach(button => { button.disabled = true; });
-  $("#resume").disabled = true;
+  setGenerationPending(true);
   $(".section-label").firstChild.textContent = "問題を作成しています… ";
   try {
     worker = new Worker("./generator-worker.js", { type: "module" });
@@ -469,9 +486,7 @@ function startGame(difficulty) {
 function finishGeneration() {
   if (worker) worker.terminate();
   worker = null;
-  difficultyButtons.forEach(button => { button.disabled = false; });
-  importButtons.forEach(button => { button.disabled = false; });
-  $("#resume").disabled = false;
+  setGenerationPending(false);
   $(".section-label").firstChild.textContent = "新しいゲーム ";
 }
 
@@ -487,16 +502,13 @@ const photo = setupPhoto((puzzle, source) => {
 makeBoard();
 updateMenu();
 difficultyButtons.forEach(button => button.addEventListener("click", () => startGame(button.dataset.difficulty)));
-$("#photo-open").addEventListener("click", () => {
+function openImport(mode) {
   menu.hidden = true;
   $("#menu-button").hidden = false;
-  photo.open("photo");
-});
-$("#manual-open").addEventListener("click", () => {
-  menu.hidden = true;
-  $("#menu-button").hidden = false;
-  photo.open("manual");
-});
+  photo.open(mode);
+}
+$("#photo-open").addEventListener("click", () => openImport("photo"));
+$("#manual-open").addEventListener("click", () => openImport("manual"));
 $("#resume").addEventListener("click", showGame);
 $("#menu-button").addEventListener("click", showMenu);
 $("#celebration-menu").addEventListener("click", showMenu);
@@ -570,6 +582,7 @@ $("#checkpoint").addEventListener("click", () => {
     game.checkpoint = capturePosition(game);
     if (!saveGame()) game.checkpoint = null;
   } else {
+    // 復元内容の保存に失敗した場合は、元の盤面と一時保存を維持する。
     const current = capturePosition(game);
     const saved = game.checkpoint;
     applyPosition(game, saved);

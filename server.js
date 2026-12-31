@@ -16,6 +16,7 @@ http.createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     const file = path.resolve(root, `.${pathname === "/" ? "/index.html" : pathname}`);
+    // 正規化後のパスを確認し、公開ディレクトリの外は返さない。
     if (!file.startsWith(`${root}${path.sep}`)) {
       response.writeHead(403).end("Forbidden");
       return;

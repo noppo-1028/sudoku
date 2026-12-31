@@ -44,6 +44,7 @@ export function setupPhoto(onStart) {
   }
 
   function check(id) {
+    // 画面を閉じた後や別の写真を選んだ後に、古い非同期処理が画面を更新しないようにする。
     if (id !== token) throw new DOMException("処理を中止しました。", "AbortError");
   }
 
@@ -63,7 +64,10 @@ export function setupPhoto(onStart) {
     overlay.setAttribute("viewBox", `0 0 ${canvas.width} ${canvas.height}`);
     overlay.replaceChildren();
     const polygon = document.createElementNS(svgNS, "polygon");
-    polygon.setAttribute("points", corners.map(point => `${point.x},${point.y}`).join(" "));
+    const updatePolygon = () => {
+      polygon.setAttribute("points", corners.map(point => `${point.x},${point.y}`).join(" "));
+    };
+    updatePolygon();
     overlay.append(polygon);
     const labels = ["左上", "右上", "右下", "左下"];
     corners.forEach((point, index) => {
@@ -83,7 +87,7 @@ export function setupPhoto(onStart) {
             x: Math.max(0, Math.min(canvas.width, (next.clientX - rect.left) * canvas.width / rect.width)),
             y: Math.max(0, Math.min(canvas.height, (next.clientY - rect.top) * canvas.height / rect.height)),
           };
-          polygon.setAttribute("points", corners.map(item => `${item.x},${item.y}`).join(" "));
+          updatePolygon();
           circle.setAttribute("cx", corners[index].x);
           circle.setAttribute("cy", corners[index].y);
         };
@@ -104,7 +108,7 @@ export function setupPhoto(onStart) {
         else if (event.key === "ArrowDown") point.y = Math.min(canvas.height, point.y + step);
         else return;
         event.preventDefault();
-        polygon.setAttribute("points", corners.map(item => `${item.x},${item.y}`).join(" "));
+        updatePolygon();
         circle.setAttribute("cx", point.x);
         circle.setAttribute("cy", point.y);
       });
@@ -122,6 +126,7 @@ export function setupPhoto(onStart) {
     showStatus("写真を受け取りました。画像を読み込んでいます…");
     let failed = false;
     try {
+      // 元画像を描画する前にキャンセルを確認し、古い読み込み結果による上書きを防ぐ。
       const temporary = document.createElement("canvas");
       await drawPhoto(file, temporary);
       check(id);
@@ -257,6 +262,7 @@ export function setupPhoto(onStart) {
     try {
       const count = await new Promise((resolve, reject) => {
         const worker = new Worker("./validate-worker.js", { type: "module" });
+        // 画面を閉じた場合も探索を停止し、待機中の Promise を完了させる。
         const finish = () => { worker.terminate(); cancelValidation = null; };
         cancelValidation = () => { finish(); reject(new DOMException("処理を中止しました。", "AbortError")); };
         worker.onmessage = ({ data }) => {

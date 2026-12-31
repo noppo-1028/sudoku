@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { findGridLines, gridIntersections } from "./photo-grid.js";
 
 function gridMask(curved, missingRow = -1) {
+  // 格子線を数式で湾曲させ、実際の写真を保存せずに交点の正解を作る。
   const width = 1100;
   const pixels = new Uint8Array(width * width);
   for (let index = 0; index < 10; index++) {
@@ -37,6 +38,7 @@ test("湾曲した格子の交点を追跡し、マスの位置を補正でき�
 });
 
 test("格子が見つからない画像では補正しない", () => {
+  // 空画像だけでなく、線が一本欠けた盤面でも四隅による補正に戻す。
   assert.equal(findGridLines(new Uint8Array(1100 * 1100), 1100, 1100), null);
   assert.equal(findGridLines(gridMask(false, 4), 1100, 1100), null);
 });

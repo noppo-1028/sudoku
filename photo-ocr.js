@@ -1,4 +1,7 @@
-import { findGridLines, gridIntersections } from "./photo-grid.js";
+import {
+  GRID_CELL_SIZE, GRID_SIZE, GRID_PADDING, GRID_CANVAS_SIZE,
+  findGridLines, gridIntersections,
+} from "./photo-grid.js";
 
 const OCR_CACHE = "sudoku-ocr-v1";
 const OCR_ASSETS = [
@@ -14,7 +17,7 @@ const OCR_ASSETS = [
 
 const scripts = new Map();
 const CELL_MARGIN = 10;
-const CELL_REGION_SIZE = 100 - CELL_MARGIN * 2;
+const CELL_REGION_SIZE = GRID_CELL_SIZE - CELL_MARGIN * 2;
 
 function loadScript(path) {
   if (!scripts.has(path)) {
@@ -37,6 +40,7 @@ export async function prepareOCR(progress, checkCancelled) {
   if (!("caches" in window) || !("serviceWorker" in navigator)) {
     throw new Error("このブラウザではオフライン用の認識データを準備できません。HTTPSまたはlocalhostでChromeをお使いください。");
   }
+  // 大容量の認識データは通常のアプリ本体と別に保存し、初回以降はオフラインで使う。
   const cache = await caches.open(OCR_CACHE);
   for (let i = 0; i < OCR_ASSETS.length; i++) {
     checkCancelled();
@@ -124,6 +128,7 @@ export function detectCorners(cv, canvas) {
 
 export function validCorners(points, width, height) {
   if (points.length !== 4 || points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y) || point.x < 0 || point.y < 0 || point.x > width || point.y > height)) return false;
+  // 隣り合う辺の外積で凸性と頂点順を確認し、交差した四角形を除外する。
   let area = 0;
   for (let i = 0; i < 4; i++) {
     const a = points[i];
@@ -147,6 +152,7 @@ function largestContour(cv, region, minHeight) {
       try {
         const rect = cv.boundingRect(contour);
         const size = rect.width * rect.height;
+        // 小さな汚れとマスの大部分を占める枠線を除き、最大の数字候補を選ぶ。
         if (rect.height >= minHeight && rect.width >= 2 && size > bestSize &&
             rect.height < CELL_REGION_SIZE - 2 && rect.width < CELL_REGION_SIZE - 2) {
           best = rect;
@@ -163,12 +169,18 @@ function largestContour(cv, region, minHeight) {
   }
 }
 
+function thresholdImage(cv, source, gray, binary) {
+  cv.cvtColor(source, gray, cv.COLOR_RGBA2GRAY);
+  cv.adaptiveThreshold(gray, binary, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 9);
+}
+
 function rectifyGrid(cv, warped, binary) {
   const rectified = new cv.Mat();
   try {
     const lines = findGridLines(binary.data, binary.cols, binary.rows);
     if (!lines) {
-      const region = warped.roi(new cv.Rect(100, 100, 900, 900));
+      // 格子を確実に追えないときは、四隅による台形補正の結果をそのまま使う。
+      const region = warped.roi(new cv.Rect(GRID_PADDING, GRID_PADDING, GRID_SIZE, GRID_SIZE));
       try {
         region.copyTo(rectified);
       } finally {
@@ -177,23 +189,24 @@ function rectifyGrid(cv, warped, binary) {
       return rectified;
     }
 
-    const mapX = new cv.Mat(900, 900, cv.CV_32FC1);
-    const mapY = new cv.Mat(900, 900, cv.CV_32FC1);
+    const mapX = new cv.Mat(GRID_SIZE, GRID_SIZE, cv.CV_32FC1);
+    const mapY = new cv.Mat(GRID_SIZE, GRID_SIZE, cv.CV_32FC1);
     try {
       const points = gridIntersections(lines);
       const xValues = mapX.data32F;
       const yValues = mapY.data32F;
-      for (let y = 0; y < 900; y++) {
-        const row = Math.floor(y / 100);
-        const v = (y % 100) / 100;
-        for (let x = 0; x < 900; x++) {
-          const col = Math.floor(x / 100);
-          const u = (x % 100) / 100;
+      // 各マスの四隅から元画像上の位置を双線形補間し、曲がった格子を正方形に戻す。
+      for (let y = 0; y < GRID_SIZE; y++) {
+        const row = Math.floor(y / GRID_CELL_SIZE);
+        const v = (y % GRID_CELL_SIZE) / GRID_CELL_SIZE;
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const col = Math.floor(x / GRID_CELL_SIZE);
+          const u = (x % GRID_CELL_SIZE) / GRID_CELL_SIZE;
           const a = points[row][col];
           const b = points[row][col + 1];
           const c = points[row + 1][col];
           const d = points[row + 1][col + 1];
-          const index = y * 900 + x;
+          const index = y * GRID_SIZE + x;
           xValues[index] = (1 - v) * ((1 - u) * a.x + u * b.x) + v * ((1 - u) * c.x + u * d.x);
           yValues[index] = (1 - v) * ((1 - u) * a.y + u * b.y) + v * ((1 - u) * c.y + u * d.y);
         }
@@ -213,8 +226,11 @@ function rectifyGrid(cv, warped, binary) {
 function cellImages(cv, canvas, corners) {
   const source = cv.imread(canvas);
   const sourcePoints = cv.matFromArray(4, 1, cv.CV_32FC2, corners.flatMap(point => [point.x, point.y]));
-  // Keep the curved outer grid lines even when they extend beyond the selected corners.
-  const targetPoints = cv.matFromArray(4, 1, cv.CV_32FC2, [100, 100, 999, 100, 999, 999, 100, 999]);
+  // 湾曲した外枠が選択した四隅の外に膨らんでも追跡できるよう、周囲に余白を残す。
+  const end = GRID_PADDING + GRID_SIZE - 1;
+  const targetPoints = cv.matFromArray(4, 1, cv.CV_32FC2, [
+    GRID_PADDING, GRID_PADDING, end, GRID_PADDING, end, end, GRID_PADDING, end,
+  ]);
   const transform = cv.getPerspectiveTransform(sourcePoints, targetPoints);
   const warped = new cv.Mat();
   const gray = new cv.Mat();
@@ -224,12 +240,11 @@ function cellImages(cv, canvas, corners) {
   const inverted = new cv.Mat();
   const kernel = cv.Mat.ones(3, 3, cv.CV_8U);
   try {
-    cv.warpPerspective(source, warped, transform, new cv.Size(1100, 1100));
-    cv.cvtColor(warped, gray, cv.COLOR_RGBA2GRAY);
-    cv.adaptiveThreshold(gray, binary, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 9);
+    cv.warpPerspective(source, warped, transform, new cv.Size(GRID_CANVAS_SIZE, GRID_CANVAS_SIZE));
+    thresholdImage(cv, warped, gray, binary);
     rectified = rectifyGrid(cv, warped, binary);
-    cv.cvtColor(rectified, gray, cv.COLOR_RGBA2GRAY);
-    cv.adaptiveThreshold(gray, binary, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 9);
+    thresholdImage(cv, rectified, gray, binary);
+    // 細い途切れを接続した輪郭で候補を探し、元画像と補修画像の両方を残す。
     cv.morphologyEx(binary, connected, cv.MORPH_CLOSE, kernel);
     cv.bitwise_not(binary, inverted);
     const binaryCanvas = document.createElement("canvas");
@@ -239,8 +254,8 @@ function cellImages(cv, canvas, corners) {
     cv.imshow(connectedCanvas, inverted);
     const images = Array(81).fill(null);
     for (let index = 0; index < 81; index++) {
-      const x = (index % 9) * 100 + CELL_MARGIN;
-      const y = Math.floor(index / 9) * 100 + CELL_MARGIN;
+      const x = (index % 9) * GRID_CELL_SIZE + CELL_MARGIN;
+      const y = Math.floor(index / 9) * GRID_CELL_SIZE + CELL_MARGIN;
       const region = connected.roi(new cv.Rect(x, y, CELL_REGION_SIZE, CELL_REGION_SIZE));
       try {
         const best = largestContour(cv, region, 15);
@@ -252,7 +267,7 @@ function cellImages(cv, canvas, corners) {
         } finally {
           originalRegion.delete();
         }
-        // Only repair the OCR image when the original digit is visibly fragmented.
+        // 輪郭が分断された場合だけ補修画像を使い、正常な数字の細部は残す。
         const fragmented = !original || original.width < best.width * .85 || original.height < best.height * .85;
         const sample = document.createElement("canvas");
         sample.width = sample.height = 128;
@@ -270,6 +285,7 @@ function cellImages(cv, canvas, corners) {
     }
     return images;
   } finally {
+    // OpenCV.js の Mat は WebAssembly の領域を使うため、明示的に解放する。
     source.delete();
     sourcePoints.delete();
     targetPoints.delete();

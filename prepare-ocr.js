@@ -1,5 +1,6 @@
 import { copyFile, mkdir } from "node:fs/promises";
 
+// オフライン配布に必要な認識データとライセンスを、依存パッケージから揃える。
 await mkdir("vendor/core", { recursive: true });
 await mkdir("vendor/licenses", { recursive: true });
 

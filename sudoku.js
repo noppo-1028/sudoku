@@ -13,21 +13,25 @@ export function createStatistics() {
   }]));
 }
 
+function validStatisticsEntry(entry) {
+  if (!entry || !Number.isSafeInteger(entry.count) || entry.count < 0 ||
+      !Number.isFinite(entry.clearTimeMs) || entry.clearTimeMs < 0 ||
+      !Number.isFinite(entry.playTimeMs) || entry.playTimeMs < 0) return false;
+  if (entry.count === 0) {
+    return entry.minMs === null && entry.maxMs === null && entry.clearTimeMs === 0;
+  }
+  return Number.isFinite(entry.minMs) && entry.minMs >= 0 &&
+    Number.isFinite(entry.maxMs) && entry.maxMs >= entry.minMs &&
+    entry.clearTimeMs >= entry.minMs && entry.clearTimeMs >= entry.maxMs;
+}
+
 export function validStatistics(statistics) {
-  return statistics && typeof statistics === "object" && STAT_MODES.every(mode => {
-    const entry = statistics[mode];
-    return entry && Number.isSafeInteger(entry.count) && entry.count >= 0 &&
-      Number.isFinite(entry.clearTimeMs) && entry.clearTimeMs >= 0 &&
-      Number.isFinite(entry.playTimeMs) && entry.playTimeMs >= 0 &&
-      (entry.count === 0
-        ? entry.minMs === null && entry.maxMs === null && entry.clearTimeMs === 0
-        : Number.isFinite(entry.minMs) && entry.minMs >= 0 &&
-          Number.isFinite(entry.maxMs) && entry.maxMs >= entry.minMs &&
-          entry.clearTimeMs >= entry.minMs && entry.clearTimeMs >= entry.maxMs);
-  });
+  return statistics && typeof statistics === "object" &&
+    STAT_MODES.every(mode => validStatisticsEntry(statistics[mode]));
 }
 
 export function recordClear(statistics, game) {
+  // 取り消し後の再クリアや再読み込みでは、同じゲームを重複集計しない。
   if (game.clearRecorded) return false;
   const entry = statistics[game.difficulty];
   entry.count++;
@@ -38,6 +42,7 @@ export function recordClear(statistics, game) {
   return true;
 }
 
+// 行・列・ブロックで使用済みの数字は、数字をビット位置とする集合で管理する。
 const ALL_DIGITS = 0b1111111110;
 
 function shuffled(values) {
@@ -79,6 +84,7 @@ export function countSolutions(input, limit = 2) {
   const { rows, columns, boxes } = masks;
 
   function search() {
+    // 候補が最も少ない空きマスから探索し、矛盾を早く発見する。
     let bestIndex = -1;
     let bestMask = 0;
     let bestCount = 10;
@@ -141,6 +147,7 @@ export function generatePuzzle(difficulty) {
     for (const index of shuffled(Array.from({ length: 81 }, (_, i) => i))) {
       const value = puzzle[index];
       puzzle[index] = 0;
+      // 数字を消しても解が一つに定まる場合だけ、空欄として採用する。
       if (countSolutions(puzzle) === 1) blanks++;
       else puzzle[index] = value;
       if (blanks === settings.blanks) break;
@@ -168,6 +175,7 @@ export function errorCells(game) {
     if (!game.values[i] || game.puzzle[i]) continue;
     for (let j = 0; j < 81; j++) {
       if (game.values[i] !== game.values[j] || !peers(i, j)) continue;
+      // 固定数字または先に入力した数字を基準とし、後から重複したマスだけを示す。
       if (game.puzzle[j] || game.order[j] < game.order[i]) {
         errors.add(i);
         break;
@@ -199,6 +207,7 @@ export function createGame(difficulty, puzzle) {
 }
 
 function recordCell(game, index) {
+  // 元の値・メモ・入力順を一組で残し、モードを変えずに取り消せるようにする。
   game.history.push([index, game.values[index], game.notes[index], game.order[index]]);
 }
 
@@ -248,6 +257,7 @@ export function undoAll(game) {
 }
 
 export function capturePosition(game) {
+  // 配列を複製し、一時保存後の操作が保存済みの盤面や履歴に影響しないようにする。
   return {
     values: [...game.values],
     notes: [...game.notes],

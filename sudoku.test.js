@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countSolutions, DIFFICULTIES, createStatistics, validStatistics, recordClear, errorCells, generatePuzzle, isComplete, createGame, enterDigit, clearCell, undoMove, undoAll, capturePosition, applyPosition, formatElapsed } from "./sudoku.js";
+import {
+  countSolutions, DIFFICULTIES, createStatistics, validStatistics, recordClear,
+  errorCells, generatePuzzle, isComplete, createGame, enterDigit, clearCell,
+  undoMove, undoAll, capturePosition, applyPosition, formatElapsed,
+} from "./sudoku.js";
 
 test("各難易度の問題は一意に解け、空欄数が目安に近い", () => {
   for (const [difficulty, settings] of Object.entries(DIFFICULTIES)) {
