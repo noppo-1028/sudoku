@@ -27,6 +27,8 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .difficulty strong, .difficulty small { display: block; }
 .difficulty strong { font-size: 16px; }
 .difficulty small { margin-top: 5px; color: #8a9aa3; font-size: 11px; }
+.difficulty > span:first-child, .photo-open > span:nth-child(2) { min-width: 0; }
+.button-statistics { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 8px; color: #647d8b; font-size: 10px; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .difficulty > span:last-child, .resume-button > span { color: #c49369; font-size: 20px; }
 .photo-open { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 20px; padding: 16px 18px; border: 1px solid #cbd9dc; border-radius: 14px; background: #eaf1f0; color: #263d52; text-align: left; }
 .photo-open > span:first-child { font-size: 24px; color: #608696; }
@@ -127,12 +129,15 @@ button:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 #photo-edit:not(.manual) .photo-actions { grid-template-columns: 1fr; gap: 6px; }
 .photo-keypad { margin: 14px 0; }
 .photo-actions .secondary-button { width: 100%; }
-.celebration { position: fixed; width: min(90vw, 430px); max-width: none; max-height: 90dvh; padding: 0; overflow: hidden; border: 0; border-radius: 22px; background: #fffaf0; color: #172d46; text-align: center; box-shadow: 0 20px 80px #10263e55; }
+.celebration { position: fixed; width: min(90vw, 430px); max-width: none; max-height: 90dvh; padding: 0; overflow: auto; border: 0; border-radius: 22px; background: #fffaf0; color: #172d46; text-align: center; box-shadow: 0 20px 80px #10263e55; }
 .celebration::backdrop { background: #12283bc9; }
 .celebration-card { position: relative; z-index: 1; padding: 32px 28px 26px; }
 .celebration-icon { color: #e3aa54; font-size: 65px; line-height: 1.2; animation: celebrate-pop .7s ease-out both; }
 .celebration h2 { margin: 0; color: #294d64; font-size: 38px; }
 .celebration-card > p:not(.eyebrow) { color: #627985; font-size: 14px; line-height: 1.8; }
+.celebration-message { display: block; color: #627985; font-size: 12px; font-weight: 700; text-align: left; }
+#celebration-message { width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid #bacbd0; border-radius: 10px; background: #fff; color: #172d46; font: inherit; font-size: 14px; }
+#celebration-message:focus-visible { outline: 3px solid #d38b47; outline-offset: 3px; }
 .celebration-card .secondary-button { width: 100%; margin-top: 9px; }
 .celebration-card > p.celebration-save-status { min-height: 1.5em; margin: 8px 0 0; color: #627985; font-size: 12px; line-height: 1.5; }
 .confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

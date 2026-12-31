@@ -26,13 +26,13 @@
       <button id="resume" class="resume-button" type="button" hidden>続きから <span aria-hidden="true">→</span></button>
       <p class="section-label">新しいゲーム <span>難易度を選択</span></p>
       <div class="difficulty-list">
-        <button class="difficulty" data-difficulty="easy" type="button"><span><strong>初級</strong><small>気軽にウォーミングアップ</small></span><span aria-hidden="true">→</span></button>
-        <button class="difficulty" data-difficulty="medium" type="button"><span><strong>中級</strong><small>少しじっくり考えたいときに</small></span><span aria-hidden="true">→</span></button>
-        <button class="difficulty" data-difficulty="hard" type="button"><span><strong>上級</strong><small>腰を据えてチャレンジ</small></span><span aria-hidden="true">→</span></button>
-        <button class="difficulty" data-difficulty="expert" type="button"><span><strong>超上級</strong><small>さらに手強い問題に挑戦</small></span><span aria-hidden="true">→</span></button>
+        <button class="difficulty" data-difficulty="easy" type="button"><span><strong>初級</strong><small>気軽にウォーミングアップ</small><span class="button-statistics" data-button-stat-mode="easy"></span></span><span aria-hidden="true">→</span></button>
+        <button class="difficulty" data-difficulty="medium" type="button"><span><strong>中級</strong><small>少しじっくり考えたいときに</small><span class="button-statistics" data-button-stat-mode="medium"></span></span><span aria-hidden="true">→</span></button>
+        <button class="difficulty" data-difficulty="hard" type="button"><span><strong>上級</strong><small>腰を据えてチャレンジ</small><span class="button-statistics" data-button-stat-mode="hard"></span></span><span aria-hidden="true">→</span></button>
+        <button class="difficulty" data-difficulty="expert" type="button"><span><strong>超上級</strong><small>さらに手強い問題に挑戦</small><span class="button-statistics" data-button-stat-mode="expert"></span></span><span aria-hidden="true">→</span></button>
       </div>
-      <button id="photo-open" class="photo-open" type="button"><span>▣</span><span><strong>写真から問題を読み込み</strong><small>撮影した数独を読み取って遊ぶ</small></span><span aria-hidden="true">→</span></button>
-      <button id="manual-open" class="photo-open" type="button"><span>✎</span><span><strong>問題を手入力</strong><small>空白の盤面に数字を入力して遊ぶ</small></span><span aria-hidden="true">→</span></button>
+      <button id="photo-open" class="photo-open" type="button"><span>▣</span><span><strong>写真から問題を読み込み</strong><small>撮影した数独を読み取って遊ぶ</small><span class="button-statistics" data-button-stat-mode="photo"></span></span><span aria-hidden="true">→</span></button>
+      <button id="manual-open" class="photo-open" type="button"><span>✎</span><span><strong>問題を手入力</strong><small>空白の盤面に数字を入力して遊ぶ</small><span class="button-statistics" data-button-stat-mode="manual"></span></span><span aria-hidden="true">→</span></button>
       <section class="statistics" aria-labelledby="statistics-title">
         <h2 id="statistics-title">プレイ記録</h2>
         <p class="statistics-total">合計クリア <strong id="total-clears">0回</strong> <span>合計プレイ時間 <strong id="total-time">00:00</strong></span></p>
@@ -129,6 +129,8 @@
       <p class="eyebrow">CONGRATULATIONS!</p>
       <h2 id="celebration-title">クリア！</h2>
       <p>おめでとうございます！<br>素晴らしいひらめきでした。</p>
+      <label class="celebration-message" for="celebration-message">結果画像のタイトル（任意）</label>
+      <input id="celebration-message" type="text" maxlength="60" placeholder="メッセージを入力">
       <button id="celebration-save" class="secondary-button" type="button">結果を保存</button>
       <p id="celebration-save-status" class="celebration-save-status" role="status" aria-live="polite"></p>
       <button id="celebration-menu" class="primary-button" type="button">メニューに戻る</button>

@@ -161,6 +161,19 @@ function updateMenu() {
     row.querySelector(".stat-min").textContent = entry.count ? formatElapsed(entry.minMs) : "—";
     row.querySelector(".stat-average").textContent = entry.count ? formatElapsed(entry.clearTimeMs / entry.count) : "—";
     row.querySelector(".stat-max").textContent = entry.count ? formatElapsed(entry.maxMs) : "—";
+    const buttonStatistics = document.querySelector(`[data-button-stat-mode="${mode}"]`);
+    const items = [
+      `クリア ${entry.count}回`,
+      `累積 ${formatElapsed(entry.playTimeMs)}`,
+      `最小 ${entry.count ? formatElapsed(entry.minMs) : "—"}`,
+      `平均 ${entry.count ? formatElapsed(entry.clearTimeMs / entry.count) : "—"}`,
+      `最大 ${entry.count ? formatElapsed(entry.maxMs) : "—"}`,
+    ];
+    buttonStatistics.replaceChildren(...items.map(text => {
+      const item = document.createElement("span");
+      item.textContent = text;
+      return item;
+    }));
   }
 }
 
@@ -317,6 +330,7 @@ function render() {
       if (recordClear(statistics, game)) saveGame();
       completionDate = new Date();
       $("#celebration-save-status").textContent = "";
+      $("#celebration-message").value = "";
       status.setAttribute("role", "alert");
       $("#celebration").showModal();
     }
@@ -360,13 +374,13 @@ function drawResultGrid(context, values, givens, x, y, size) {
   }
 }
 
-function downloadResultImage() {
+function downloadResultImage(message) {
   if (!game || !completionDate || !isComplete(game)) {
     throw new Error("クリア結果を確認できません。");
   }
   const canvas = document.createElement("canvas");
   canvas.width = 1400;
-  canvas.height = 980;
+  canvas.height = message ? 1040 : 980;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("画像を作成できませんでした。");
 
@@ -381,22 +395,28 @@ function downloadResultImage() {
   context.font = "24px -apple-system, BlinkMacSystemFont, sans-serif";
   context.fillText(`クリア日時：${completionDate.toLocaleString("ja-JP")}`, 700, 146);
   context.fillText(`クリア時間：${formatElapsed(game.elapsedMs)}`, 700, 194);
+  if (message) {
+    context.fillStyle = "#294d64";
+    context.font = "700 30px -apple-system, BlinkMacSystemFont, sans-serif";
+    context.fillText(message, 700, 246, 1240);
+  }
 
   const gridSize = 540;
-  const gridY = 320;
+  const offset = message ? 60 : 0;
+  const gridY = 320 + offset;
   context.fillStyle = "#294d64";
   context.font = "700 28px -apple-system, BlinkMacSystemFont, sans-serif";
-  context.fillText("初期問題", 350, 270);
-  context.fillText("完成した盤面", 1050, 270);
+  context.fillText("初期問題", 350, 270 + offset);
+  context.fillText("完成した盤面", 1050, 270 + offset);
   drawResultGrid(context, game.puzzle, game.puzzle, 80, gridY, gridSize);
   drawResultGrid(context, game.values, game.puzzle, 780, gridY, gridSize);
 
   context.font = "20px -apple-system, BlinkMacSystemFont, sans-serif";
   context.fillStyle = "#243b4f";
   context.textAlign = "left";
-  context.fillText("■ 初期からある数字", 390, 920);
+  context.fillText("■ 初期からある数字", 390, 920 + offset);
   context.fillStyle = "#397196";
-  context.fillText("■ 解答した数字", 700, 920);
+  context.fillText("■ 解答した数字", 700, 920 + offset);
 
   const imageUrl = canvas.toDataURL("image/png");
   if (!imageUrl.startsWith("data:image/png")) throw new Error("PNG画像への変換に失敗しました。");
@@ -487,7 +507,7 @@ $("#celebration-save").addEventListener("click", event => {
   button.disabled = true;
   saveStatus.textContent = "結果画像を作成しています…";
   try {
-    downloadResultImage();
+    downloadResultImage($("#celebration-message").value.trim());
     saveStatus.textContent = "PNGのダウンロードを開始しました。";
   } catch (error) {
     saveStatus.textContent = `結果を保存できませんでした。${error.message}`;
