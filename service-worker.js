@@ -1,4 +1,4 @@
-const CACHE = "sudoku-pwa-v12";
+const CACHE = "sudoku-pwa-v15";
 const ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,7 @@ const ASSETS = [
   "./sudoku.js",
   "./generator-worker.js",
   "./photo.js",
+  "./photo-grid.js",
   "./photo-ocr.js",
   "./validate-worker.js",
   "./manifest.webmanifest",

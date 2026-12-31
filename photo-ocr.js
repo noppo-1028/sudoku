@@ -1,3 +1,5 @@
+import { findGridLines, gridIntersections } from "./photo-grid.js";
+
 const OCR_CACHE = "sudoku-ocr-v1";
 const OCR_ASSETS = [
   "./vendor/opencv.js",
@@ -11,6 +13,8 @@ const OCR_ASSETS = [
 ];
 
 const scripts = new Map();
+const CELL_MARGIN = 10;
+const CELL_REGION_SIZE = 100 - CELL_MARGIN * 2;
 
 function loadScript(path) {
   if (!scripts.has(path)) {
@@ -131,47 +135,125 @@ export function validCorners(points, width, height) {
   return area > width * height * 0.04;
 }
 
+function largestContour(cv, region, minHeight) {
+  const contours = new cv.MatVector();
+  const hierarchy = new cv.Mat();
+  try {
+    cv.findContours(region, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    let best = null;
+    let bestSize = 0;
+    for (let i = 0; i < contours.size(); i++) {
+      const contour = contours.get(i);
+      try {
+        const rect = cv.boundingRect(contour);
+        const size = rect.width * rect.height;
+        if (rect.height >= minHeight && rect.width >= 2 && size > bestSize &&
+            rect.height < CELL_REGION_SIZE - 2 && rect.width < CELL_REGION_SIZE - 2) {
+          best = rect;
+          bestSize = size;
+        }
+      } finally {
+        contour.delete();
+      }
+    }
+    return best;
+  } finally {
+    contours.delete();
+    hierarchy.delete();
+  }
+}
+
+function rectifyGrid(cv, warped, binary) {
+  const rectified = new cv.Mat();
+  try {
+    const lines = findGridLines(binary.data, binary.cols, binary.rows);
+    if (!lines) {
+      const region = warped.roi(new cv.Rect(100, 100, 900, 900));
+      try {
+        region.copyTo(rectified);
+      } finally {
+        region.delete();
+      }
+      return rectified;
+    }
+
+    const mapX = new cv.Mat(900, 900, cv.CV_32FC1);
+    const mapY = new cv.Mat(900, 900, cv.CV_32FC1);
+    try {
+      const points = gridIntersections(lines);
+      const xValues = mapX.data32F;
+      const yValues = mapY.data32F;
+      for (let y = 0; y < 900; y++) {
+        const row = Math.floor(y / 100);
+        const v = (y % 100) / 100;
+        for (let x = 0; x < 900; x++) {
+          const col = Math.floor(x / 100);
+          const u = (x % 100) / 100;
+          const a = points[row][col];
+          const b = points[row][col + 1];
+          const c = points[row + 1][col];
+          const d = points[row + 1][col + 1];
+          const index = y * 900 + x;
+          xValues[index] = (1 - v) * ((1 - u) * a.x + u * b.x) + v * ((1 - u) * c.x + u * d.x);
+          yValues[index] = (1 - v) * ((1 - u) * a.y + u * b.y) + v * ((1 - u) * c.y + u * d.y);
+        }
+      }
+      cv.remap(warped, rectified, mapX, mapY, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar());
+      return rectified;
+    } finally {
+      mapX.delete();
+      mapY.delete();
+    }
+  } catch (error) {
+    rectified.delete();
+    throw error;
+  }
+}
+
 function cellImages(cv, canvas, corners) {
   const source = cv.imread(canvas);
   const sourcePoints = cv.matFromArray(4, 1, cv.CV_32FC2, corners.flatMap(point => [point.x, point.y]));
-  const targetPoints = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, 899, 0, 899, 899, 0, 899]);
+  // Keep the curved outer grid lines even when they extend beyond the selected corners.
+  const targetPoints = cv.matFromArray(4, 1, cv.CV_32FC2, [100, 100, 999, 100, 999, 999, 100, 999]);
   const transform = cv.getPerspectiveTransform(sourcePoints, targetPoints);
   const warped = new cv.Mat();
   const gray = new cv.Mat();
   const binary = new cv.Mat();
+  let rectified = null;
+  const connected = new cv.Mat();
   const inverted = new cv.Mat();
+  const kernel = cv.Mat.ones(3, 3, cv.CV_8U);
   try {
-    cv.warpPerspective(source, warped, transform, new cv.Size(900, 900));
+    cv.warpPerspective(source, warped, transform, new cv.Size(1100, 1100));
     cv.cvtColor(warped, gray, cv.COLOR_RGBA2GRAY);
     cv.adaptiveThreshold(gray, binary, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 9);
+    rectified = rectifyGrid(cv, warped, binary);
+    cv.cvtColor(rectified, gray, cv.COLOR_RGBA2GRAY);
+    cv.adaptiveThreshold(gray, binary, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 9);
+    cv.morphologyEx(binary, connected, cv.MORPH_CLOSE, kernel);
     cv.bitwise_not(binary, inverted);
     const binaryCanvas = document.createElement("canvas");
     cv.imshow(binaryCanvas, inverted);
+    cv.bitwise_not(connected, inverted);
+    const connectedCanvas = document.createElement("canvas");
+    cv.imshow(connectedCanvas, inverted);
     const images = Array(81).fill(null);
     for (let index = 0; index < 81; index++) {
-      const x = (index % 9) * 100 + 15;
-      const y = Math.floor(index / 9) * 100 + 15;
-      const region = binary.roi(new cv.Rect(x, y, 70, 70));
-      const contours = new cv.MatVector();
-      const hierarchy = new cv.Mat();
+      const x = (index % 9) * 100 + CELL_MARGIN;
+      const y = Math.floor(index / 9) * 100 + CELL_MARGIN;
+      const region = connected.roi(new cv.Rect(x, y, CELL_REGION_SIZE, CELL_REGION_SIZE));
       try {
-        cv.findContours(region, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-        let best = null;
-        let bestSize = 0;
-        for (let i = 0; i < contours.size(); i++) {
-          const contour = contours.get(i);
-          try {
-            const rect = cv.boundingRect(contour);
-            const size = rect.width * rect.height;
-            if (rect.height >= 15 && rect.width >= 2 && size > bestSize && rect.height < 68 && rect.width < 68) {
-              best = rect;
-              bestSize = size;
-            }
-          } finally {
-            contour.delete();
-          }
-        }
+        const best = largestContour(cv, region, 15);
         if (!best) continue;
+        const originalRegion = binary.roi(new cv.Rect(x + best.x, y + best.y, best.width, best.height));
+        let original;
+        try {
+          original = largestContour(cv, originalRegion, 1);
+        } finally {
+          originalRegion.delete();
+        }
+        // Only repair the OCR image when the original digit is visibly fragmented.
+        const fragmented = !original || original.width < best.width * .85 || original.height < best.height * .85;
         const sample = document.createElement("canvas");
         sample.width = sample.height = 128;
         const context = sample.getContext("2d");
@@ -180,12 +262,10 @@ function cellImages(cv, canvas, corners) {
         const scale = Math.min(75 / best.width, 88 / best.height);
         const width = best.width * scale;
         const height = best.height * scale;
-        context.drawImage(binaryCanvas, x + best.x, y + best.y, best.width, best.height, (128 - width) / 2, (128 - height) / 2, width, height);
+        context.drawImage(fragmented ? connectedCanvas : binaryCanvas, x + best.x, y + best.y, best.width, best.height, (128 - width) / 2, (128 - height) / 2, width, height);
         images[index] = sample.toDataURL("image/png");
       } finally {
         region.delete();
-        contours.delete();
-        hierarchy.delete();
       }
     }
     return images;
@@ -197,7 +277,10 @@ function cellImages(cv, canvas, corners) {
     warped.delete();
     gray.delete();
     binary.delete();
+    if (rectified) rectified.delete();
+    connected.delete();
     inverted.delete();
+    kernel.delete();
   }
 }
 

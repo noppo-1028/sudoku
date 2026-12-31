@@ -11,7 +11,7 @@ test("傾いた盤面の四隅を受け付け、交差・範囲外・狭すぎ�
   assert.equal(validCorners([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }, { x: 0, y: 5 }], 200, 200), false);
 });
 
-test("数字の進捗は認識が完了したマスだけを数える", async t => {
+test("大きな数字を検出し、途切れた数字だけを補修して進捗を報告する", async t => {
   const originalWindow = globalThis.window;
   const originalDocument = globalThis.document;
   t.after(() => {
@@ -22,50 +22,72 @@ test("数字の進捗は認識が完了したマスだけを数える", async t 
   });
 
   class Mat {
-    roi(rect) { return { rect, delete() {} }; }
+    static ones() { return new Mat(); }
+    roi(rect) { return { rect, kind: this.kind, copyTo() {}, delete() {} }; }
     delete() {}
   }
   class MatVector {
-    size() { return this.count || 0; }
-    get() { return { delete() {} }; }
+    size() { return this.rect ? 1 : 0; }
+    get() { return { rect: this.rect, delete() {} }; }
     delete() {}
   }
   const cv = {
     Mat, MatVector,
-    Rect: class { constructor(x, y) { this.x = x; this.y = y; } },
+    Rect: class { constructor(x, y, width, height) { Object.assign(this, { x, y, width, height }); } },
     Size: class {},
     imread: () => new Mat(),
     matFromArray: () => new Mat(),
     getPerspectiveTransform: () => new Mat(),
-    warpPerspective() {}, cvtColor() {}, adaptiveThreshold() {}, bitwise_not() {}, imshow() {},
-    findContours(region, contours) { contours.count = region.rect.y === 15 && region.rect.x < 200 ? 1 : 0; },
-    boundingRect: () => ({ x: 10, y: 10, width: 20, height: 30 }),
+    warpPerspective() {}, cvtColor() {},
+    adaptiveThreshold(_source, binary) { binary.kind = "original"; binary.data = []; },
+    morphologyEx(_source, connected) { connected.kind = "repaired"; },
+    bitwise_not(source, target) { target.kind = source.kind; },
+    imshow(canvas, source) { canvas.kind = source.kind; },
+    findContours(region, contours) {
+      if (region.kind === "repaired" && region.rect.y < 20 && region.rect.x < 300) {
+        contours.rect = { x: 10, y: 5, width: 20, height: region.rect.x >= 200 ? Math.min(70, region.rect.height) : 30 };
+      } else if (region.kind === "original") {
+        contours.rect = { x: 0, y: 0, width: 20, height: region.rect.x < 100 ? 30 : region.rect.x < 200 ? 12 : 70 };
+      }
+    },
+    boundingRect: contour => contour.rect,
   };
   const pending = [];
+  const samples = [];
   let terminated = false;
   globalThis.window = { Tesseract: { createWorker: async () => ({
     setParameters: async () => {},
-    recognize: () => new Promise(resolve => pending.push(resolve)),
+    recognize: sample => {
+      samples.push(sample);
+      return new Promise(resolve => pending.push(resolve));
+    },
     terminate: async () => { terminated = true; },
   }) } };
   globalThis.document = {
     baseURI: "http://localhost/",
-    createElement: () => ({
-      getContext: () => ({ fillRect() {}, drawImage() {} }),
-      toDataURL: () => "data:image/png;base64,",
-    }),
+    createElement: () => {
+      const canvas = {
+        getContext: () => ({ fillRect() {}, drawImage(source) { canvas.kind = source.kind; } }),
+        toDataURL: () => canvas.kind,
+      };
+      return canvas;
+    },
   };
 
   const reports = [];
   const reading = recognizeDigits(cv, {}, Array(4).fill({ x: 0, y: 0 }), (...args) => reports.push(args), () => {});
   await new Promise(setImmediate);
-  assert.deepEqual(reports.filter(report => report.length === 3).map(report => report.slice(1)), [[0, 2]]);
+  assert.deepEqual(reports.filter(report => report.length === 3).map(report => report.slice(1)), [[0, 3]]);
   pending.shift()({ data: { text: "4" } });
   await new Promise(setImmediate);
-  assert.deepEqual(reports.filter(report => report.length === 3).map(report => report.slice(1)), [[0, 2], [1, 2]]);
+  assert.deepEqual(reports.filter(report => report.length === 3).map(report => report.slice(1)), [[0, 3], [1, 3]]);
   pending.shift()({ data: { text: "5" } });
+  await new Promise(setImmediate);
+  assert.deepEqual(reports.filter(report => report.length === 3).map(report => report.slice(1)), [[0, 3], [1, 3], [2, 3]]);
+  pending.shift()({ data: { text: "6" } });
   const values = await reading;
-  assert.deepEqual(reports.filter(report => report.length === 3).map(report => report.slice(1)), [[0, 2], [1, 2], [2, 2]]);
-  assert.deepEqual(values.slice(0, 2), [4, 5]);
+  assert.deepEqual(samples, ["original", "repaired", "original"]);
+  assert.deepEqual(reports.filter(report => report.length === 3).map(report => report.slice(1)), [[0, 3], [1, 3], [2, 3], [3, 3]]);
+  assert.deepEqual(values.slice(0, 3), [4, 5, 6]);
   assert.equal(terminated, true);
 });
